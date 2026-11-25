@@ -17,6 +17,7 @@ import 'package:y300/features/composer_shared/presentation/services/composer_err
 import 'package:y300/features/composer_shared/presentation/services/composer_text_resolver.dart';
 import 'package:y300/features/composer_shared/presentation/services/composer_draft_attachment_preview_resolver.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/features/reply/presentation/reply_composer_controller.dart';
 import 'package:y300/features/reply/presentation/reply_composer_state.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
@@ -148,44 +149,49 @@ class _ReplyComposerPageState extends ConsumerState<ReplyComposerPage> {
             ),
           ],
         ),
-        body: asyncState.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => ComposerLoadErrorView(
-            message: l10n.composerLoadDraftFailed(
-              ComposerErrorSummary.sanitize(error) ??
-                  l10n.composerUnknownFailure('other'),
+        body: NetworkContentReveal(
+          identity: widget.args,
+          isLoading: asyncState.isLoading,
+          hasContent: asyncState.hasValue,
+          child: asyncState.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (error, _) => ComposerLoadErrorView(
+              message: l10n.composerLoadDraftFailed(
+                ComposerErrorSummary.sanitize(error) ??
+                    l10n.composerUnknownFailure('other'),
+              ),
+              textKey: const Key('reply-composer-load-error'),
             ),
-            textKey: const Key('reply-composer-load-error'),
-          ),
-          data: (state) => _ReplyComposerBody(
-            state: state,
-            bbCodeRenderer: bbCodeRenderer,
-            stickerGroups: stickerGroups,
-            messageController: _messageController,
-            editorSurface: _editorSurface,
-            initialStickerGroupId: lastStickerGroupId,
-            onStickerGroupChanged: (groupId) {
-              unawaited(
-                ref
-                    .read(stickerPickerLastGroupIdControllerProvider.notifier)
-                    .selectGroup(groupId),
-              );
-            },
-            onMessageChanged: (value) {
-              _lastAppliedStateMessage = value;
-              controller.updateMessage(value);
-            },
-            onRetryPrepare: controller.retryPreparePostReply,
-            onRetryDraftImages: controller.retryDraftAttachmentVerification,
-            onImagePressed: (anchor) {
-              if (state.pendingAttachmentAids.isNotEmpty) {
-                if (anchor == null) {
-                  return Future<void>.value();
+            data: (state) => _ReplyComposerBody(
+              state: state,
+              bbCodeRenderer: bbCodeRenderer,
+              stickerGroups: stickerGroups,
+              messageController: _messageController,
+              editorSurface: _editorSurface,
+              initialStickerGroupId: lastStickerGroupId,
+              onStickerGroupChanged: (groupId) {
+                unawaited(
+                  ref
+                      .read(stickerPickerLastGroupIdControllerProvider.notifier)
+                      .selectGroup(groupId),
+                );
+              },
+              onMessageChanged: (value) {
+                _lastAppliedStateMessage = value;
+                controller.updateMessage(value);
+              },
+              onRetryPrepare: controller.retryPreparePostReply,
+              onRetryDraftImages: controller.retryDraftAttachmentVerification,
+              onImagePressed: (anchor) {
+                if (state.pendingAttachmentAids.isNotEmpty) {
+                  if (anchor == null) {
+                    return Future<void>.value();
+                  }
+                  return controller.insertPendingAttachments(anchor);
                 }
-                return controller.insertPendingAttachments(anchor);
-              }
-              return controller.pickImages(insertionAnchor: anchor);
-            },
+                return controller.pickImages(insertionAnchor: anchor);
+              },
+            ),
           ),
         ),
       ),
@@ -557,9 +563,8 @@ class _ReplyComposerBody extends StatelessWidget {
       if (verification.failed) ...[
         ComposerStatusBanner.error(
           key: const Key('reply-composer-draft-image-verification-error'),
-          text: AppLocalizations.of(
-            context,
-          ).composerDraftImageVerificationFailed,
+          text: AppLocalizations.of(context)
+              .composerDraftImageVerificationFailed,
           retryButtonKey: const Key(
             'reply-composer-retry-draft-image-verification',
           ),

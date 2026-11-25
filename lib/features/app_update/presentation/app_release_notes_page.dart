@@ -6,6 +6,7 @@ import 'package:version/version.dart';
 import 'package:y300/features/app_update/data/providers/app_update_providers.dart';
 import 'package:y300/features/app_update/domain/models/app_release_notes_load_result.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 
 class AppReleaseNotesPage extends ConsumerStatefulWidget {
   const AppReleaseNotesPage({super.key, required this.installedVersion});
@@ -38,7 +39,12 @@ class _AppReleaseNotesPageState extends ConsumerState<AppReleaseNotesPage> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: _buildBody(context),
+            child: NetworkContentReveal(
+              identity: widget.installedVersion,
+              isLoading: _isLoading,
+              hasContent: _result is AppReleaseNotesAvailable,
+              child: _buildBody(context),
+            ),
           ),
         ),
       ),
@@ -71,9 +77,8 @@ class _AppReleaseNotesPageState extends ConsumerState<AppReleaseNotesPage> {
                   const SizedBox(height: 16),
                   SelectableText(
                     notes.body,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyLarge?.copyWith(height: 1.55),
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(height: 1.55),
                   ),
                 ],
               ),

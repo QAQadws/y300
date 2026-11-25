@@ -33,6 +33,7 @@ import 'package:y300/features/profile/data/providers/profile_read_providers.dart
 
 import 'package:y300/features/profile/presentation/profile_text_resolver.dart';
 import 'package:y300/features/profile/presentation/profile_user_link.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/features/profile/presentation/widgets/feed_pagination_scroll_controller.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
 import 'package:y300/l10n/app_localizations.dart';
@@ -198,78 +199,90 @@ class _ProfileBlogFeedPage extends ConsumerWidget {
                 _whenCurrent(() => controller.selectCategory(category)),
           ),
         Expanded(
-          child: state.data != null
-              ? RefreshIndicator(
-                  onRefresh: _refresh,
-                  child: _ProfileBlogListContent(
-                    key: ValueKey((
-                      controller.accountId,
-                      state.query.scope,
-                      state.query.order,
-                      state.query.ownerUserId,
-                      state.query.categoryId,
-                      state.query.personalCategoryId,
-                    )),
-                    controller: controller,
-                    state: state,
-                    isActive: isActive,
-                    accountId: controller.accountId,
-                    palette: palette,
-                    imageReferer: imageReferer,
-                    onOpenBlog: (item) => _whenCurrent(
-                      () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ProfileBlogDetailPage(
-                            ownerUserId: item.ownerUserId,
-                            blogId: item.blogId,
-                            initialTitle: item.title,
+          child: NetworkContentReveal(
+            identity: (
+              controller.accountId,
+              state.query.scope,
+              state.query.order,
+              state.query.ownerUserId,
+              state.query.categoryId,
+              state.query.personalCategoryId,
+            ),
+            isLoading: state.data == null && isActive && state.failure == null,
+            hasContent: state.data != null,
+            child: state.data != null
+                ? RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: _ProfileBlogListContent(
+                      key: ValueKey((
+                        controller.accountId,
+                        state.query.scope,
+                        state.query.order,
+                        state.query.ownerUserId,
+                        state.query.categoryId,
+                        state.query.personalCategoryId,
+                      )),
+                      controller: controller,
+                      state: state,
+                      isActive: isActive,
+                      accountId: controller.accountId,
+                      palette: palette,
+                      imageReferer: imageReferer,
+                      onOpenBlog: (item) => _whenCurrent(
+                        () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => ProfileBlogDetailPage(
+                              ownerUserId: item.ownerUserId,
+                              blogId: item.blogId,
+                              initialTitle: item.title,
+                            ),
                           ),
                         ),
                       ),
+                      onAction: (item, action) => _whenCurrent(
+                        () => action == UserBlogAction.edit
+                            ? openBlogEditorPage(
+                                context,
+                                ref,
+                                ownerUserId: item.ownerUserId,
+                                blogId: item.blogId,
+                              )
+                            : openBlogActionPage(
+                                context,
+                                ref,
+                                ownerUserId: item.ownerUserId,
+                                blogId: item.blogId,
+                                action: action,
+                              ),
+                      ),
                     ),
-                    onAction: (item, action) => _whenCurrent(
-                      () => action == UserBlogAction.edit
-                          ? openBlogEditorPage(
-                              context,
-                              ref,
-                              ownerUserId: item.ownerUserId,
-                              blogId: item.blogId,
-                            )
-                          : openBlogActionPage(
-                              context,
-                              ref,
-                              ownerUserId: item.ownerUserId,
-                              blogId: item.blogId,
-                              action: action,
-                            ),
+                  )
+                : !isActive
+                ? const SizedBox.expand()
+                : state.failure == null
+                ? _BlogLoadingBody(
+                    label: AppLocalizations.of(context).profileBlogLoadingList,
+                  )
+                : _ProfileBlogError(
+                    error: state.failure,
+                    palette: palette,
+                    onRetry: _refresh,
+                    onLogin: () => _whenCurrent(
+                      () => Navigator.of(context).push<void>(
+                        MaterialPageRoute(builder: (_) => const LoginPage()),
+                      ),
+                    ),
+                    onOpenWeb: () => _whenCurrent(
+                      () => openBlogWebPage(
+                        context,
+                        ref,
+                        expectedActor: ref.read(blogAccountIdProvider),
+                        destination: (navigation) =>
+                            navigation.directory(state.query),
+                      ),
                     ),
                   ),
-                )
-              : !isActive
-              ? const SizedBox.expand()
-              : state.failure == null
-              ? _BlogLoadingBody(
-                  label: AppLocalizations.of(context).profileBlogLoadingList,
-                )
-              : _ProfileBlogError(
-                  error: state.failure,
-                  palette: palette,
-                  onRetry: _refresh,
-                  onLogin: () => _whenCurrent(
-                    () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(builder: (_) => const LoginPage()),
-                    ),
-                  ),
-                  onOpenWeb: () => _whenCurrent(
-                    () => openBlogWebPage(
-                      context,
-                      ref,
-                      expectedActor: ref.read(blogAccountIdProvider),
-                      destination: (navigation) =>
-                          navigation.directory(state.query),
-                    ),
-                  ),
-                ),
+          ),
         ),
       ],
     );
@@ -364,55 +377,60 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
                   ),
               ],
             ),
-            body: state.data != null
-                ? RefreshIndicator(
-                    onRefresh: controller.refresh,
-                    child: _ProfileBlogDetailContent(
-                      data: state.data!,
-                      capabilities: state.capabilities,
-                      palette: palette,
-                      imageReferer: referer,
-                      onComment: (action, comment) =>
-                          _openComment(controller, action, comment),
-                      onArticleAction: _openArticleAction,
-                      onLoadNextComments:
-                          state.query.commentId == null &&
-                              state.data!.commentPagination.hasNext == true
-                          ? controller.loadNextComments
-                          : null,
-                      onPreviousComments: state.firstCommentPage > 1
-                          ? () => controller.selectCommentPage(
-                              state.firstCommentPage - 1,
-                            )
-                          : null,
-                      onShowAllComments: state.query.commentId != null
-                          ? () => controller.selectCommentPage(1)
-                          : null,
-                      isLoading: state.isLoading,
-                      isLoadingComments:
-                          state.isLoading && state.commentPageRequest != null,
-                      onRetryComments:
-                          state.failure != null &&
-                              state.commentPageRequest != null
-                          ? controller.retryCommentPage
-                          : null,
-                      focusComments: widget.focusComments,
-                      linkBaseUri: ref
-                          .read(userBlogNavigationProvider)
-                          ?.detail(state.query),
-                      onOpenLink: (url) => openBlogContentLink(
-                        context,
-                        ref,
-                        url,
-                        baseUri: ref
+            body: NetworkContentReveal(
+              identity: (widget.ownerUserId, widget.blogId),
+              isLoading: state.data == null && state.failure == null,
+              hasContent: state.data != null,
+              child: state.data != null
+                  ? RefreshIndicator(
+                      onRefresh: controller.refresh,
+                      child: _ProfileBlogDetailContent(
+                        data: state.data!,
+                        capabilities: state.capabilities,
+                        palette: palette,
+                        imageReferer: referer,
+                        onComment: (action, comment) =>
+                            _openComment(controller, action, comment),
+                        onArticleAction: _openArticleAction,
+                        onLoadNextComments:
+                            state.query.commentId == null &&
+                                state.data!.commentPagination.hasNext == true
+                            ? controller.loadNextComments
+                            : null,
+                        onPreviousComments: state.firstCommentPage > 1
+                            ? () => controller.selectCommentPage(
+                                state.firstCommentPage - 1,
+                              )
+                            : null,
+                        onShowAllComments: state.query.commentId != null
+                            ? () => controller.selectCommentPage(1)
+                            : null,
+                        isLoading: state.isLoading,
+                        isLoadingComments:
+                            state.isLoading && state.commentPageRequest != null,
+                        onRetryComments:
+                            state.failure != null &&
+                                state.commentPageRequest != null
+                            ? controller.retryCommentPage
+                            : null,
+                        focusComments: widget.focusComments,
+                        linkBaseUri: ref
                             .read(userBlogNavigationProvider)
                             ?.detail(state.query),
+                        onOpenLink: (url) => openBlogContentLink(
+                          context,
+                          ref,
+                          url,
+                          baseUri: ref
+                              .read(userBlogNavigationProvider)
+                              ?.detail(state.query),
+                        ),
                       ),
-                    ),
-                  )
-                : state.failure == null
-                ? _BlogLoadingBody(label: l10n.profileBlogLoadingBody)
-                : const SizedBox.expand(),
+                    )
+                  : state.failure == null
+                  ? _BlogLoadingBody(label: l10n.profileBlogLoadingBody)
+                  : const SizedBox.expand(),
+            ),
           ),
         ),
       ),

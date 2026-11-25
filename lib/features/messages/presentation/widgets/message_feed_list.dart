@@ -7,6 +7,7 @@ import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
 import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/navigation/navigation_dock_insets.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 
 /// Shared list chrome; private messages and notifications keep separate state.
 class MessageFeedList<P> extends StatelessWidget {
@@ -44,84 +45,89 @@ class MessageFeedList<P> extends StatelessWidget {
         );
         return RefreshIndicator(
           onRefresh: controller.refresh,
-          child: CustomScrollView(
-            key: listKey,
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              if (data == null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: dockPadding,
-                    child: state.failure != null
-                        ? Center(
-                            child: MessageReadStatus(
-                              failure: state.failure,
-                              onRetry: controller.refresh,
-                            ),
-                          )
-                        : isActive
-                        ? Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-                            child: Align(
-                              alignment: Alignment.topCenter,
-                              child: DelayedLoadingStatus(label: loadingText),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                )
-              else if (count == 0)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
+          child: NetworkContentReveal(
+            identity: listKey,
+            isLoading: data == null && state.failure == null && isActive,
+            hasContent: data != null,
+            child: CustomScrollView(
+              key: listKey,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                if (data == null)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            emptyIcon,
-                            size: 40,
-                            color: Theme.of(context).y300NativeContent.muted,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            emptyText,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(context)
-                                      .y300NativeContent
-                                      .supportingText,
-                                ),
-                          ),
-                        ],
+                      padding: dockPadding,
+                      child: state.failure != null
+                          ? Center(
+                              child: MessageReadStatus(
+                                failure: state.failure,
+                                onRetry: controller.refresh,
+                              ),
+                            )
+                          : isActive
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: DelayedLoadingStatus(label: loadingText),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  )
+                else if (count == 0)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              emptyIcon,
+                              size: 40,
+                              color: Theme.of(context).y300NativeContent.muted,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              emptyText,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .y300NativeContent
+                                        .supportingText,
+                                  ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                    sliver: SliverList.separated(
+                      itemCount: count,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) =>
+                          itemBuilder(context, data, index),
+                    ),
                   ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                  sliver: SliverList.separated(
-                    itemCount: count,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) =>
-                        itemBuilder(context, data, index),
+                if (data != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      key: const Key('message-feed-footer'),
+                      padding: const EdgeInsets.all(12).add(dockPadding),
+                      child: controller.hasMore || state.failure != null
+                          ? _buildPageAction(context, state)
+                          : const SizedBox.shrink(),
+                    ),
                   ),
-                ),
-              if (data != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    key: const Key('message-feed-footer'),
-                    padding: const EdgeInsets.all(12).add(dockPadding),
-                    child: controller.hasMore || state.failure != null
-                        ? _buildPageAction(context, state)
-                        : const SizedBox.shrink(),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },

@@ -19,13 +19,13 @@ import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 
-typedef UserThreadOpener =
-    void Function(
-      BuildContext context,
-      UserThreadSummary thread,
-      UserThreadReplyPreview? reply,
-    );
+typedef UserThreadOpener = void Function(
+  BuildContext context,
+  UserThreadSummary thread,
+  UserThreadReplyPreview? reply,
+);
 
 class UserThreadPage extends ConsumerStatefulWidget {
   const UserThreadPage({
@@ -316,106 +316,112 @@ class _UserThreadFeedState extends State<_UserThreadFeed> {
             if (notification.depth == 0) _scheduleAutoLoadMoreCheck();
             return false;
           },
-          child: CustomScrollView(
-            key: widget.listKey,
-            controller: _scrollController,
-            physics: ForumPullToRefresh.scrollPhysics,
-            slivers: [
-              if (data == null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: !isActive
-                      ? const SizedBox.shrink()
-                      : state.isBusy
-                      ? const Center(child: CircularProgressIndicator())
-                      : _UserThreadFailure(
-                          failure: state.failure,
-                          loginRequiredMessage: widget.loginRequiredMessage,
-                          onRetry: () {
-                            if (_current) unawaited(controller.retry());
-                          },
-                        ),
-                )
-              else if (data.items.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            type == UserThreadDirectoryType.threads
-                                ? Icons.article_outlined
-                                : Icons.reply,
-                            size: 40,
-                            color: Theme.of(context).y300NativeContent.muted,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            type == UserThreadDirectoryType.threads
-                                ? l10n.profileNoThreads
-                                : l10n.profileNoReplies,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).y300NativeContent.supportingText,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    ForumContentSpacing.pageHorizontal,
-                    ForumContentSpacing.listTop,
-                    ForumContentSpacing.pageHorizontal,
-                    0,
-                  ),
-                  sliver: SliverList.separated(
-                    itemCount: data.items.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: ForumContentSpacing.postCardGap),
-                    itemBuilder: (context, index) {
-                      final item = data.items[index];
-                      return UserThreadCard(
-                        key: ValueKey('my-thread-${item.threadId}'),
-                        item: item,
-                        type: type,
-                        onOpenThread: () {
-                          if (_current) widget.onOpen(item, null);
-                        },
-                        onOpenReply: (reply) {
-                          if (_current) widget.onOpen(item, reply);
-                        },
-                      );
-                    },
-                  ),
-                ),
-              if (data != null)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: state.failure != null
-                        ? _UserThreadFailure(
+          child: NetworkContentReveal(
+            identity: widget.listKey,
+            isLoading: data == null && isActive && state.isBusy,
+            hasContent: data != null,
+            child: CustomScrollView(
+              key: widget.listKey,
+              controller: _scrollController,
+              physics: ForumPullToRefresh.scrollPhysics,
+              slivers: [
+                if (data == null)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: !isActive
+                        ? const SizedBox.shrink()
+                        : state.isBusy
+                        ? const Center(child: CircularProgressIndicator())
+                        : _UserThreadFailure(
                             failure: state.failure,
                             loginRequiredMessage: widget.loginRequiredMessage,
                             onRetry: () {
                               if (_current) unawaited(controller.retry());
                             },
-                          )
-                        : state.operation == UserThreadReadOperation.more
-                        ? const Center(child: CircularProgressIndicator())
-                        : const SizedBox.shrink(),
+                          ),
+                  )
+                else if (data.items.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              type == UserThreadDirectoryType.threads
+                                  ? Icons.article_outlined
+                                  : Icons.reply,
+                              size: 40,
+                              color: Theme.of(context).y300NativeContent.muted,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              type == UserThreadDirectoryType.threads
+                                  ? l10n.profileNoThreads
+                                  : l10n.profileNoReplies,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .y300NativeContent
+                                        .supportingText,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                      ForumContentSpacing.pageHorizontal,
+                      ForumContentSpacing.listTop,
+                      ForumContentSpacing.pageHorizontal,
+                      0,
+                    ),
+                    sliver: SliverList.separated(
+                      itemCount: data.items.length,
+                      separatorBuilder: (_, _) => const SizedBox(
+                        height: ForumContentSpacing.postCardGap,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = data.items[index];
+                        return UserThreadCard(
+                          key: ValueKey('my-thread-${item.threadId}'),
+                          item: item,
+                          type: type,
+                          onOpenThread: () {
+                            if (_current) widget.onOpen(item, null);
+                          },
+                          onOpenReply: (reply) {
+                            if (_current) widget.onOpen(item, reply);
+                          },
+                        );
+                      },
+                    ),
                   ),
-                ),
-            ],
+                if (data != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: state.failure != null
+                          ? _UserThreadFailure(
+                              failure: state.failure,
+                              loginRequiredMessage: widget.loginRequiredMessage,
+                              onRetry: () {
+                                if (_current) unawaited(controller.retry());
+                              },
+                            )
+                          : state.operation == UserThreadReadOperation.more
+                          ? const Center(child: CircularProgressIndicator())
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

@@ -16,6 +16,7 @@ import 'package:y300/features/profile/presentation/widgets/profile_identity_card
 import 'package:y300/features/profile/presentation/widgets/profile_page_body.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 
 export 'user_profile_controller.dart';
@@ -251,80 +252,91 @@ class _ProfilePageState extends ConsumerState<_ProfilePage> {
               onRefresh: waitingForOwner ? () async {} : _refresh,
               child: ProfilePageBody(
                 isRefreshing: profile != null && state?.isRefreshing == true,
-                child: profile != null
-                    ? ProfileContent(
-                        key: ValueKey((profile.identity.userId, owner)),
-                        profile: profile,
-                        capabilities: state?.capabilities,
-                        imageReferer: ref.watch(forumImageRefererProvider),
-                        isMyProfile: widget.isMyProfile,
-                        canInteract: owner != null,
-                        onLogin: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(builder: (_) => const LoginPage()),
-                        ),
-                        onAction: (action) =>
-                            unawaited(_openAction(action, profile: profile)),
-                        onOpenLink: _openLink,
-                        onCopyUid: () =>
-                            unawaited(_copyUid(profile.identity.userId)),
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (waitingForOwner ||
-                              asyncProfile.isLoading ||
-                              (state == null && !asyncProfile.hasError))
-                            ProfileIdentitySkeleton(userId: widget.userId)
-                          else
-                            _ProfileStatus(
-                              message: unauthorized
-                                  ? l10n.profileLoginRequired
-                                  : _errorText(
-                                      l10n,
-                                      state?.failure ?? asyncProfile.error,
-                                    ),
-                              icon: Icons.person_search_outlined,
-                              actionLabel: l10n.commonRetry,
-                              onAction: () async {
-                                if (unauthorized) {
-                                  await ref
-                                      .read(
-                                        authSessionControllerProvider.notifier,
-                                      )
-                                      .refresh();
-                                  if (mounted) {
-                                    ref.invalidate(myUserProfileProvider);
+                child: NetworkContentReveal(
+                  identity: (widget.userId, owner),
+                  isLoading:
+                      waitingForOwner ||
+                      asyncProfile.isLoading ||
+                      (state == null && !asyncProfile.hasError),
+                  hasContent: profile != null,
+                  child: profile != null
+                      ? ProfileContent(
+                          key: ValueKey((profile.identity.userId, owner)),
+                          profile: profile,
+                          capabilities: state?.capabilities,
+                          imageReferer: ref.watch(forumImageRefererProvider),
+                          isMyProfile: widget.isMyProfile,
+                          canInteract: owner != null,
+                          onLogin: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const LoginPage(),
+                            ),
+                          ),
+                          onAction: (action) =>
+                              unawaited(_openAction(action, profile: profile)),
+                          onOpenLink: _openLink,
+                          onCopyUid: () =>
+                              unawaited(_copyUid(profile.identity.userId)),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (waitingForOwner ||
+                                asyncProfile.isLoading ||
+                                (state == null && !asyncProfile.hasError))
+                              ProfileIdentitySkeleton(userId: widget.userId)
+                            else
+                              _ProfileStatus(
+                                message: unauthorized
+                                    ? l10n.profileLoginRequired
+                                    : _errorText(
+                                        l10n,
+                                        state?.failure ?? asyncProfile.error,
+                                      ),
+                                icon: Icons.person_search_outlined,
+                                actionLabel: l10n.commonRetry,
+                                onAction: () async {
+                                  if (unauthorized) {
+                                    await ref
+                                        .read(
+                                          authSessionControllerProvider
+                                              .notifier,
+                                        )
+                                        .refresh();
+                                    if (mounted) {
+                                      ref.invalidate(myUserProfileProvider);
+                                    }
+                                  } else {
+                                    await _refresh();
                                   }
-                                } else {
-                                  await _refresh();
-                                }
-                              },
-                              onOpenForumPage:
-                                  state?.failure?.kind ==
-                                          DataReadFailureKind.parse ||
-                                      state?.failure?.kind ==
-                                          DataReadFailureKind.unsupported
-                                  ? _openForumPage
-                                  : null,
-                              isMyProfile: widget.isMyProfile,
-                            ),
-                          if (widget.isMyProfile && owner != null)
-                            ProfileActionSections(
-                              key: const Key('my-profile-native-shortcuts'),
-                              contentActions: const [
-                                ForumUserProfileActionKind.threads,
-                                ForumUserProfileActionKind.replies,
-                                ForumUserProfileActionKind.blogs,
-                              ],
-                              tools: const [
-                                ForumUserProfileActionKind.messages,
-                              ],
-                              isMyProfile: true,
-                              onAction: (action) =>
-                                  unawaited(_openAction(action)),
-                            ),
-                        ],
-                      ),
+                                },
+                                onOpenForumPage:
+                                    state?.failure?.kind ==
+                                            DataReadFailureKind.parse ||
+                                        state?.failure?.kind ==
+                                            DataReadFailureKind.unsupported
+                                    ? _openForumPage
+                                    : null,
+                                isMyProfile: widget.isMyProfile,
+                              ),
+                            if (widget.isMyProfile && owner != null)
+                              ProfileActionSections(
+                                key: const Key('my-profile-native-shortcuts'),
+                                contentActions: const [
+                                  ForumUserProfileActionKind.threads,
+                                  ForumUserProfileActionKind.replies,
+                                  ForumUserProfileActionKind.blogs,
+                                ],
+                                tools: const [
+                                  ForumUserProfileActionKind.messages,
+                                ],
+                                isMyProfile: true,
+                                onAction: (action) =>
+                                    unawaited(_openAction(action)),
+                              ),
+                          ],
+                        ),
+                ),
               ),
             ),
     );

@@ -28,6 +28,7 @@ import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/features/reader_shared/domain/rich_text/text_conversion/text_conversion_mode.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/app_popup_menu.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 
 class ForumDisplayPage extends ConsumerStatefulWidget {
   const ForumDisplayPage({
@@ -152,38 +153,49 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
           ),
         ],
       ),
-      body: (asyncState.isLoading && state.threads.isEmpty)
-          ? const ForumDisplayInitialLoading()
-          : (state.failure != null || state.errorMessage != null) &&
-                state.threads.isEmpty
-          ? ForumDisplayErrorView(
-              failure: state.failure,
-              legacyDetail: state.errorMessage,
-              onRetry: () => controller.refresh(forceNetwork: true),
-            )
-          : ForumPullToRefresh(
-              onRefresh: () => controller.refresh(forceNetwork: true),
-              child: ForumDisplayContent(
-                projection: projection,
-                scrollController: _scrollController,
-                filterAnchorKey: _filterAnchorKey,
-                headImageKey: _headImageKey,
-                onLoadMore: () => _runAndReturnToFilter(controller.loadMore),
-                onLoadPrevious: () =>
-                    _runAndReturnToFilter(controller.loadPreviousPage),
-                onSelectPage: (page) => _runAndReturnToFilter(
-                  () => controller.loadPageNumber(page),
+      body: NetworkContentReveal(
+        identity: (ref.watch(yamiboForumSourceScopeProvider), widget.fid),
+        isLoading: asyncState.isLoading && state.threads.isEmpty,
+        hasContent:
+            state.threads.isNotEmpty ||
+            (!asyncState.isLoading &&
+                state.failure == null &&
+                state.errorMessage == null),
+        child: (asyncState.isLoading && state.threads.isEmpty)
+            ? const ForumDisplayInitialLoading()
+            : (state.failure != null || state.errorMessage != null) &&
+                  state.threads.isEmpty
+            ? ForumDisplayErrorView(
+                failure: state.failure,
+                legacyDetail: state.errorMessage,
+                onRetry: () => controller.refresh(forceNetwork: true),
+              )
+            : ForumPullToRefresh(
+                onRefresh: () => controller.refresh(forceNetwork: true),
+                child: ForumDisplayContent(
+                  projection: projection,
+                  scrollController: _scrollController,
+                  filterAnchorKey: _filterAnchorKey,
+                  headImageKey: _headImageKey,
+                  onLoadMore: () => _runAndReturnToFilter(controller.loadMore),
+                  onLoadPrevious: () =>
+                      _runAndReturnToFilter(controller.loadPreviousPage),
+                  onSelectPage: (page) => _runAndReturnToFilter(
+                    () => controller.loadPageNumber(page),
+                  ),
+                  onOpenFilter: (item) =>
+                      _runAndReturnToFilter(() => controller.openFilter(item)),
+                  onOpenThreadTag: (thread) => _runAndReturnToFilter(
+                    () => controller.openThreadTag(thread),
+                  ),
+                  onOpenThread: (thread) => _openThread(context, state, thread),
+                  onOpenTopEntry: (entry) =>
+                      _openTopEntry(context, state, entry),
+                  onOpenSubForum: (subForum) =>
+                      _openSubForum(context, subForum),
                 ),
-                onOpenFilter: (item) =>
-                    _runAndReturnToFilter(() => controller.openFilter(item)),
-                onOpenThreadTag: (thread) => _runAndReturnToFilter(
-                  () => controller.openThreadTag(thread),
-                ),
-                onOpenThread: (thread) => _openThread(context, state, thread),
-                onOpenTopEntry: (entry) => _openTopEntry(context, state, entry),
-                onOpenSubForum: (subForum) => _openSubForum(context, subForum),
               ),
-            ),
+      ),
     );
   }
 
