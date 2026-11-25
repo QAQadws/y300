@@ -16,6 +16,7 @@ import 'package:y300/features/profile/presentation/widgets/feed_pagination_scrol
 import 'package:y300/features/auth/application/verified_session_owner.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/shared/widgets/native_pagination_bar.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
@@ -386,7 +387,11 @@ class _FriendsFeedState extends State<_FriendsFeed> {
                           child: !widget.isActive
                               ? const SizedBox.shrink()
                               : state.isLoading
-                              ? const Center(child: CircularProgressIndicator())
+                              ? const DelayedLoadingView(
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                )
                               : Center(
                                   child: FriendReadFailure(
                                     failure: state.failure,

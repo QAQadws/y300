@@ -18,6 +18,7 @@ import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 
@@ -331,7 +332,9 @@ class _UserThreadFeedState extends State<_UserThreadFeed> {
                     child: !isActive
                         ? const SizedBox.shrink()
                         : state.isBusy
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const DelayedLoadingView(
+                            child: Center(child: CircularProgressIndicator()),
+                          )
                         : _UserThreadFailure(
                             failure: state.failure,
                             loginRequiredMessage: widget.loginRequiredMessage,

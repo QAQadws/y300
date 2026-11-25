@@ -17,6 +17,7 @@ import 'package:y300/features/composer_shared/presentation/services/composer_err
 import 'package:y300/features/composer_shared/presentation/services/composer_text_resolver.dart';
 import 'package:y300/features/composer_shared/presentation/services/composer_draft_attachment_preview_resolver.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/features/reply/presentation/reply_composer_controller.dart';
 import 'package:y300/features/reply/presentation/reply_composer_state.dart';
@@ -154,7 +155,9 @@ class _ReplyComposerPageState extends ConsumerState<ReplyComposerPage> {
           isLoading: asyncState.isLoading,
           hasContent: asyncState.hasValue,
           child: asyncState.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const DelayedLoadingView(
+              child: Center(child: CircularProgressIndicator()),
+            ),
             error: (error, _) => ComposerLoadErrorView(
               message: l10n.composerLoadDraftFailed(
                 ComposerErrorSummary.sanitize(error) ??

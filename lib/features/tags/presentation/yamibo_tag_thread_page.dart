@@ -6,6 +6,7 @@ import 'package:y300/features/tags/presentation/yamibo_tag_thread_page_controlle
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_native_surface.dart';
 import 'package:y300/shared/widgets/native_page_dropdown_button.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
@@ -57,7 +58,9 @@ class YamiboTagThreadPage extends ConsumerWidget {
         isLoading: asyncState.isLoading && data == null,
         hasContent: data != null,
         child: asyncState.isLoading && data == null
-            ? const Center(child: CircularProgressIndicator())
+            ? const DelayedLoadingView(
+                child: Center(child: CircularProgressIndicator()),
+              )
             : data == null
             ? _TagPageErrorView(
                 message: l10n.tagLoadFailed(

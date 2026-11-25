@@ -24,6 +24,7 @@ import 'package:y300/features/thread/presentation/post_edit_composer_state.dart'
 import 'package:y300/features/thread/presentation/widgets/post_edit_attachment_panel.dart';
 import 'package:y300/features/posting/presentation/widgets/thread_subject_field.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
 
@@ -146,7 +147,9 @@ class _PostEditComposerPageState extends ConsumerState<PostEditComposerPage> {
           isLoading: asyncState.isLoading,
           hasContent: asyncState.hasValue,
           child: asyncState.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const DelayedLoadingView(
+              child: Center(child: CircularProgressIndicator()),
+            ),
             error: (error, _) => ComposerLoadErrorView(
               message: l10n.postEditLoadFailed(error.toString()),
               textKey: const Key('post-edit-load-error'),

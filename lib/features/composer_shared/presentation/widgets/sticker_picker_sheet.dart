@@ -6,6 +6,7 @@ import 'package:y300/features/composer_shared/data/providers/composer_providers.
 import 'package:y300/features/composer_shared/presentation/widgets/composer_sticker_group_panel.dart';
 import 'package:y300/features/composer_shared/presentation/services/composer_error_summary.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 
 /// 表情选择底部面板。
@@ -31,9 +32,11 @@ class StickerPickerSheet extends ConsumerWidget {
           isLoading: asyncGroups.isLoading || asyncLastGroupId.isLoading,
           hasContent: asyncGroups.hasValue && !asyncLastGroupId.isLoading,
           child: asyncGroups.when(
-            loading: () => const Center(
-              child: CircularProgressIndicator(
-                key: Key('reply-sticker-picker-loading'),
+            loading: () => const DelayedLoadingView(
+              child: Center(
+                child: CircularProgressIndicator(
+                  key: Key('reply-sticker-picker-loading'),
+                ),
               ),
             ),
             error: (error, _) => Center(
@@ -63,9 +66,11 @@ class StickerPickerSheet extends ConsumerWidget {
                 );
               }
               return asyncLastGroupId.when(
-                loading: () => const Center(
-                  child: CircularProgressIndicator(
-                    key: Key('reply-sticker-picker-loading'),
+                loading: () => const DelayedLoadingView(
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      key: Key('reply-sticker-picker-loading'),
+                    ),
                   ),
                 ),
                 error: (_, _) => ComposerStickerGroupPanel(

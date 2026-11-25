@@ -6,6 +6,7 @@ import 'package:version/version.dart';
 import 'package:y300/features/app_update/data/providers/app_update_providers.dart';
 import 'package:y300/features/app_update/domain/models/app_release_notes_load_result.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 
 class AppReleaseNotesPage extends ConsumerStatefulWidget {
@@ -53,11 +54,13 @@ class _AppReleaseNotesPageState extends ConsumerState<AppReleaseNotesPage> {
 
   Widget _buildBody(BuildContext context) {
     if (_isLoading) {
-      return const Center(
-        child: SizedBox.square(
-          key: Key('app-release-notes-loading'),
-          dimension: 24,
-          child: CircularProgressIndicator(strokeWidth: 2.4),
+      return const DelayedLoadingView(
+        child: Center(
+          child: SizedBox.square(
+            key: Key('app-release-notes-loading'),
+            dimension: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
         ),
       );
     }

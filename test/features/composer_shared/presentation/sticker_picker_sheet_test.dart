@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import '../../../test_support/localized_test_app.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
@@ -13,12 +15,16 @@ import 'package:y300/features/composer_shared/data/repositories/sticker_picker_p
 import 'package:y300/features/composer_shared/domain/models/sticker_models.dart';
 import 'package:y300/features/composer_shared/domain/services/composer_sticker_image_cache_loader.dart';
 import 'package:y300/features/composer_shared/presentation/widgets/sticker_picker_sheet.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 
 void main() {
-  testWidgets('StickerPickerSheet shows loading state', (tester) async {
+  testWidgets('StickerPickerSheet shows delayed loading state', (tester) async {
     final completer = Completer<List<StickerGroup>>();
     await tester.pumpWidget(_buildSheet(loadGroups: () => completer.future));
 
+    expect(find.byKey(const Key('reply-sticker-picker-loading')), findsNothing);
+
+    await tester.pump(DelayedLoadingView.defaultDelay);
     expect(
       find.byKey(const Key('reply-sticker-picker-loading')),
       findsOneWidget,
