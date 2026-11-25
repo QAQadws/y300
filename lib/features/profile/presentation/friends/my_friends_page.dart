@@ -20,6 +20,7 @@ import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/shared/widgets/native_pagination_bar.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 typedef FriendLinkOpener = void Function(BuildContext context, String url);
 typedef FriendConversationOpener = void Function(
@@ -146,7 +147,9 @@ class _MyFriendsPageState extends ConsumerState<MyFriendsPage> {
     final l10n = AppLocalizations.of(context);
     final palette = Theme.of(context).y300NativeContent;
     final owner = ref.watch(verifiedSessionOwnerProvider);
-    final appBar = AppBar(title: Text(l10n.profileMyFriendsTitle));
+    final appBar = AppBar(
+      title: AppBarScrollToTopTitle(child: Text(l10n.profileMyFriendsTitle)),
+    );
     if (owner == null) {
       return Scaffold(
         key: const Key('my-friends-page'),

@@ -66,3 +66,30 @@ bool scrollVisibleVerticalToTop(
   }
   return true;
 }
+
+/// Wraps an [AppBar] title so tapping it smoothly scrolls the enclosing
+/// [Scaffold]'s currently visible vertical [Scrollable] back to the top.
+class AppBarScrollToTopTitle extends StatelessWidget {
+  const AppBarScrollToTopTitle({super.key, required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (onTap != null) {
+          onTap!();
+          return;
+        }
+        final scaffoldContext = Scaffold.maybeOf(context)?.context;
+        if (scaffoldContext != null) {
+          scrollVisibleVerticalToTop(scaffoldContext);
+        }
+      },
+      child: child,
+    );
+  }
+}

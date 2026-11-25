@@ -21,6 +21,7 @@ import 'package:y300/shared/widgets/forum_content_spacing.dart';
 import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 typedef UserThreadOpener = void Function(
   BuildContext context,
@@ -135,8 +136,10 @@ class _UserThreadPageState extends ConsumerState<UserThreadPage> {
         ? l10n.profileThreadsLoginRequired
         : l10n.profileUserThreadsLoginRequired;
     final appBar = AppBar(
-      title: Text(
-        isSelf ? l10n.profileMyThreadsTitle : l10n.profileUserThreadsTitle,
+      title: AppBarScrollToTopTitle(
+        child: Text(
+          isSelf ? l10n.profileMyThreadsTitle : l10n.profileUserThreadsTitle,
+        ),
       ),
     );
     if (owner == null) {

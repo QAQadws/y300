@@ -134,4 +134,35 @@ void main() {
     expect(scrollVisibleVerticalToTop(scopeKey.currentContext!), isTrue);
     expect(controller.offset, 0);
   });
+
+  testWidgets('AppBarScrollToTopTitle scrolls enclosing Scaffold list to top', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            title: const AppBarScrollToTopTitle(child: Text('Board Title')),
+          ),
+          body: ListView.builder(
+            controller: controller,
+            itemCount: 50,
+            itemBuilder: (_, index) =>
+                SizedBox(height: 60, child: Text('Row $index')),
+          ),
+        ),
+      ),
+    );
+
+    controller.jumpTo(500);
+    await tester.pump();
+    expect(controller.offset, 500);
+
+    await tester.tap(find.text('Board Title'));
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
+  });
 }

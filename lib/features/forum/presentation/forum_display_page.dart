@@ -29,6 +29,7 @@ import 'package:y300/features/reader_shared/domain/rich_text/text_conversion/tex
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/app_popup_menu.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 class ForumDisplayPage extends ConsumerStatefulWidget {
   const ForumDisplayPage({
@@ -111,22 +112,24 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
       backgroundColor: palette.background,
       appBar: AppBar(
         titleSpacing: 0,
-        title: Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: NavigationToolbar.kMiddleSpacing,
-          ),
-          child: _ForumDisplayAppBarTitle(
-            key: ValueKey((
-              ref.watch(yamiboForumSourceScopeProvider),
-              widget.fid,
-            )),
-            projection: projection,
-            statisticsReady:
-                !asyncState.isLoading &&
-                !asyncState.hasError &&
-                asyncState.hasValue &&
-                state.failure == null &&
-                state.errorMessage == null,
+        title: AppBarScrollToTopTitle(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: NavigationToolbar.kMiddleSpacing,
+            ),
+            child: _ForumDisplayAppBarTitle(
+              key: ValueKey((
+                ref.watch(yamiboForumSourceScopeProvider),
+                widget.fid,
+              )),
+              projection: projection,
+              statisticsReady:
+                  !asyncState.isLoading &&
+                  !asyncState.hasError &&
+                  asyncState.hasValue &&
+                  state.failure == null &&
+                  state.errorMessage == null,
+            ),
           ),
         ),
         actions: [

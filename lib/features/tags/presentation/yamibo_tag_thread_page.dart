@@ -10,6 +10,7 @@ import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_native_surface.dart';
 import 'package:y300/shared/widgets/native_page_dropdown_button.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 class YamiboTagThreadPage extends ConsumerWidget {
   const YamiboTagThreadPage({
@@ -43,14 +44,16 @@ class YamiboTagThreadPage extends ConsumerWidget {
       key: const Key('yamibo-tag-thread-page'),
       backgroundColor: palette.background,
       appBar: AppBar(
-        title: Text(
-          data?.tag.name?.trim().isNotEmpty == true
-              ? data!.tag.name!
-              : (state.title.trim().isNotEmpty
-                    ? state.title
-                    : l10n.tagTitleFallback),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: AppBarScrollToTopTitle(
+          child: Text(
+            data?.tag.name?.trim().isNotEmpty == true
+                ? data!.tag.name!
+                : (state.title.trim().isNotEmpty
+                      ? state.title
+                      : l10n.tagTitleFallback),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
       body: NetworkContentReveal(

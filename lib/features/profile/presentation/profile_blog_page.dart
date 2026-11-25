@@ -34,6 +34,7 @@ import 'package:y300/features/profile/data/providers/profile_read_providers.dart
 import 'package:y300/features/profile/presentation/profile_text_resolver.dart';
 import 'package:y300/features/profile/presentation/profile_user_link.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 import 'package:y300/features/profile/presentation/widgets/feed_pagination_scroll_controller.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
 import 'package:y300/l10n/app_localizations.dart';
@@ -106,7 +107,7 @@ class _ProfileBlogPageState extends ConsumerState<ProfileBlogPage> {
       builder: (context, state, _) => Scaffold(
         backgroundColor: palette.background,
         appBar: AppBar(
-          title: Text(l10n.profileBlogTitle),
+          title: AppBarScrollToTopTitle(child: Text(l10n.profileBlogTitle)),
           actions: [
             IconButton(
               key: const Key('blog-write'),
