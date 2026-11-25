@@ -16,11 +16,10 @@ import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/inline_search_app_bar.dart';
 import 'package:y300/shared/widgets/navigation/navigation_dock_insets.dart';
 
-typedef HistoryEntryOpenCallback =
-    Future<HistoryOpenResult> Function(
-      BuildContext context,
-      HistoryEntry entry,
-    );
+typedef HistoryEntryOpenCallback = Future<HistoryOpenResult> Function(
+  BuildContext context,
+  HistoryEntry entry,
+);
 
 class HistoryPage extends ConsumerStatefulWidget {
   const HistoryPage({
@@ -200,6 +199,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     return CustomScrollView(
       key: const PageStorageKey<String>('history-timeline-scroll'),
       controller: _scrollController,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         for (final group in groups) ...[
           SliverToBoxAdapter(

@@ -369,6 +369,8 @@ class _ForumSearchPageState extends ConsumerState<ForumSearchPage> {
               child: ListView.separated(
                 key: const Key('forum-search-result-list'),
                 controller: _scrollController,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
                 itemCount:
                     _items.length +
