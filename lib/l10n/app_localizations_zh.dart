@@ -5746,6 +5746,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupErrorRestoreRollbackFailed => '恢复失败且回滚未完全成功，建议重启应用并检查本地数据';
+
+  @override
+  String get backupErrorBackgroundTasksBusy => '当前有下载或同步任务正在进行，请等待完成后再恢复备份';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -11491,4 +11494,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get backupErrorRestoreRollbackFailed => '還原失敗且回滾未完全成功，建議重啟應用程式並檢查本機資料';
+
+  @override
+  String get backupErrorBackgroundTasksBusy => '目前有下載或同步任務正在進行，請等待完成後再還原備份';
 }

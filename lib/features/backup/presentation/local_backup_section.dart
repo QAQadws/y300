@@ -5,9 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:y300/app/storage/local_backup_providers.dart';
 import 'package:y300/features/backup/domain/models/local_backup_models.dart';
 import 'package:y300/features/backup/presentation/local_backup_text_resolver.dart';
+import 'package:y300/features/backup/presentation/local_backup_ui_state.dart';
 import 'package:y300/l10n/app_localizations.dart';
-
-enum _LocalBackupBusyPhase { exporting, inspecting, restoring }
 
 class LocalBackupSection extends ConsumerStatefulWidget {
   const LocalBackupSection({super.key, required this.enabled, this.onRestored});
@@ -20,23 +19,45 @@ class LocalBackupSection extends ConsumerStatefulWidget {
 }
 
 class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
-  _LocalBackupBusyPhase? _busyPhase;
-  String? _statusMessage;
-  bool _statusIsError = false;
-
-  bool get _canAct => widget.enabled && _busyPhase == null;
-
   @override
   Widget build(BuildContext context) {
+    // Trigger onRestored even if the sheet was dismissed and reopened while
+    // the restore was still running.
+    ref.listen<LocalBackupUiState>(localBackupUiStateProvider, (
+      previous,
+      next,
+    ) {
+      if (previous?.busyPhase == LocalBackupBusyPhase.restoring &&
+          !next.isBusy &&
+          next.status?.kind == LocalBackupStatusKind.restoreSuccess) {
+        widget.onRestored?.call();
+      }
+    });
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final busyLabel = switch (_busyPhase) {
-      _LocalBackupBusyPhase.exporting => l10n.backupExportInProgress,
-      _LocalBackupBusyPhase.inspecting => l10n.backupInspectInProgress,
-      _LocalBackupBusyPhase.restoring => l10n.backupRestoreInProgress,
+    final uiState = ref.watch(localBackupUiStateProvider);
+    final canAct = widget.enabled && !uiState.isBusy;
+    final busyLabel = switch (uiState.busyPhase) {
+      LocalBackupBusyPhase.exporting => l10n.backupExportInProgress,
+      LocalBackupBusyPhase.inspecting => l10n.backupInspectInProgress,
+      LocalBackupBusyPhase.restoring => l10n.backupRestoreInProgress,
       null => null,
     };
+    final status = uiState.status;
+    final statusText = status == null
+        ? null
+        : switch (status.kind) {
+            LocalBackupStatusKind.exportSuccess => l10n.backupExportSuccess(
+              status.fileName ?? '',
+            ),
+            LocalBackupStatusKind.restoreSuccess => l10n.backupRestoreSuccess,
+            LocalBackupStatusKind.failure => LocalBackupTextResolver.failure(
+              l10n,
+              status.failureCode ?? LocalBackupFailureCode.storageIo,
+            ),
+          };
+    final statusIsError = status?.kind == LocalBackupStatusKind.failure;
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
     );
@@ -90,7 +111,7 @@ class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      onPressed: _canAct
+                      onPressed: canAct
                           ? () => unawaited(_exportBackup())
                           : null,
                       icon: const Icon(Icons.upload_file_outlined, size: 18),
@@ -115,7 +136,7 @@ class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      onPressed: _canAct
+                      onPressed: canAct
                           ? () => unawaited(_importBackup())
                           : null,
                       icon: const Icon(Icons.restore_outlined, size: 18),
@@ -139,15 +160,15 @@ class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
                     ),
                   ],
                 ),
-              ] else if (_statusMessage != null) ...[
+              ] else if (statusText != null) ...[
                 const SizedBox(height: 10),
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    _statusMessage!,
+                    statusText,
                     key: const Key('local-backup-status-message'),
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: _statusIsError ? scheme.error : scheme.primary,
+                      color: statusIsError ? scheme.error : scheme.primary,
                     ),
                   ),
                 ),
@@ -160,129 +181,69 @@ class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
   }
 
   Future<void> _exportBackup() async {
-    if (!_canAct) return;
-    setState(() {
-      _busyPhase = _LocalBackupBusyPhase.exporting;
-      _statusMessage = null;
-      _statusIsError = false;
-    });
+    final uiController = ref.read(localBackupUiStateProvider.notifier);
+    if (!widget.enabled || ref.read(localBackupUiStateProvider).isBusy) return;
+    final service = ref.read(localBackupServiceProvider);
+    uiController.setBusy(LocalBackupBusyPhase.exporting);
     try {
-      final result = await ref.read(localBackupServiceProvider).exportToFile();
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        if (result != null) {
-          _statusMessage = l10n.backupExportSuccess(result.fileName);
-          _statusIsError = false;
-        }
-      });
+      final result = await service.exportToFile();
+      uiController.setIdle(
+        result == null
+            ? null
+            : LocalBackupStatus.exportSuccess(result.fileName),
+      );
     } on LocalBackupException catch (error) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = LocalBackupTextResolver.failure(l10n, error.code);
-        _statusIsError = true;
-      });
+      uiController.setIdle(LocalBackupStatus.failure(error.code));
     } catch (_) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = LocalBackupTextResolver.failure(
-          l10n,
-          LocalBackupFailureCode.storageIo,
-        );
-        _statusIsError = true;
-      });
+      uiController.setIdle(
+        const LocalBackupStatus.failure(LocalBackupFailureCode.storageIo),
+      );
     }
   }
 
   Future<void> _importBackup() async {
-    if (!_canAct) return;
-    setState(() {
-      _busyPhase = _LocalBackupBusyPhase.inspecting;
-      _statusMessage = null;
-      _statusIsError = false;
-    });
+    final uiController = ref.read(localBackupUiStateProvider.notifier);
+    if (!widget.enabled || ref.read(localBackupUiStateProvider).isBusy) return;
+    final service = ref.read(localBackupServiceProvider);
+    final refresher = ref.read(localBackupPostRestoreRefresherProvider);
+    uiController.setBusy(LocalBackupBusyPhase.inspecting);
+
     LocalBackupInspection? inspection;
     try {
-      inspection = await ref
-          .read(localBackupServiceProvider)
-          .pickAndInspectBackup();
+      inspection = await service.pickAndInspectBackup();
     } on LocalBackupException catch (error) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = LocalBackupTextResolver.failure(l10n, error.code);
-        _statusIsError = true;
-      });
+      uiController.setIdle(LocalBackupStatus.failure(error.code));
       return;
     } catch (_) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = LocalBackupTextResolver.failure(
-          l10n,
-          LocalBackupFailureCode.invalidArchive,
-        );
-        _statusIsError = true;
-      });
+      uiController.setIdle(
+        const LocalBackupStatus.failure(LocalBackupFailureCode.invalidArchive),
+      );
       return;
     }
 
-    if (!mounted) return;
     if (inspection == null) {
-      setState(() => _busyPhase = null);
+      uiController.setIdle();
       return;
     }
-    setState(() => _busyPhase = null);
+    uiController.setIdle();
+    if (!mounted) return;
 
     final confirmed = await _confirmRestore(inspection);
-    if (!mounted || !confirmed) return;
+    if (!confirmed) return;
 
-    setState(() {
-      _busyPhase = _LocalBackupBusyPhase.restoring;
-      _statusMessage = null;
-      _statusIsError = false;
-    });
+    uiController.setBusy(LocalBackupBusyPhase.restoring);
     try {
-      await ref
-          .read(localBackupServiceProvider)
-          .restoreBackup(inspection.payload);
-      await ref
-          .read(localBackupPostRestoreRefresherProvider)
-          .refreshAfterRestore();
-      widget.onRestored?.call();
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = l10n.backupRestoreSuccess;
-        _statusIsError = false;
-      });
+      await service.restoreBackup(inspection.payload);
+      await refresher.refreshAfterRestore();
+      uiController.setIdle(const LocalBackupStatus.restoreSuccess());
     } on LocalBackupException catch (error) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = LocalBackupTextResolver.failure(l10n, error.code);
-        _statusIsError = true;
-      });
+      uiController.setIdle(LocalBackupStatus.failure(error.code));
     } catch (_) {
-      if (!mounted) return;
-      final l10n = AppLocalizations.of(context);
-      setState(() {
-        _busyPhase = null;
-        _statusMessage = LocalBackupTextResolver.failure(
-          l10n,
+      uiController.setIdle(
+        const LocalBackupStatus.failure(
           LocalBackupFailureCode.restoreFailedRolledBack,
-        );
-        _statusIsError = true;
-      });
+        ),
+      );
     }
   }
 

@@ -9,6 +9,7 @@ import 'package:y300/features/backup/domain/policies/local_backup_policy.dart';
 import 'package:y300/features/backup/domain/services/local_backup_archive_codec.dart';
 import 'package:y300/features/backup/domain/services/local_backup_file_gateway.dart';
 import 'package:y300/features/backup/domain/services/local_backup_operations.dart';
+import 'package:y300/features/backup/domain/services/local_backup_restore_guard.dart';
 import 'package:y300/features/history/data/local/history_local_db.dart';
 
 typedef DatabaseOpener = Future<Database> Function();
@@ -27,6 +28,7 @@ final class LocalBackupService implements LocalBackupOperations {
     required LocalBackupFileGateway fileGateway,
     SharedPreferencesLoader? loadPreferences,
     AppVersionLoader? loadAppVersion,
+    LocalBackupRestoreGuard? restoreGuard,
     LocalBackupArchiveCodec codec = const LocalBackupArchiveCodec(),
     DateTime Function()? clock,
   }) : _openAppDatabase = openAppDatabase,
@@ -34,6 +36,7 @@ final class LocalBackupService implements LocalBackupOperations {
        _fileGateway = fileGateway,
        _loadPreferences = loadPreferences ?? SharedPreferences.getInstance,
        _loadAppVersion = loadAppVersion ?? _defaultAppVersion,
+       _restoreGuard = restoreGuard,
        _codec = codec,
        _clock = clock ?? DateTime.now;
 
@@ -42,6 +45,7 @@ final class LocalBackupService implements LocalBackupOperations {
   final LocalBackupFileGateway _fileGateway;
   final SharedPreferencesLoader _loadPreferences;
   final AppVersionLoader _loadAppVersion;
+  final LocalBackupRestoreGuard? _restoreGuard;
   final LocalBackupArchiveCodec _codec;
   final DateTime Function() _clock;
 
@@ -126,28 +130,42 @@ final class LocalBackupService implements LocalBackupOperations {
   @override
   Future<void> restoreBackup(LocalBackupPayload payload) =>
       _runExclusive(() async {
+        final guard = _restoreGuard;
+        if (guard != null && await guard.hasActiveBackgroundTasks()) {
+          throw const LocalBackupException(
+            LocalBackupFailureCode.backgroundTasksBusy,
+          );
+        }
+
         final rollback = await _captureCurrentPayload();
-        var appTouched = false;
-        var historyTouched = false;
+        // Only mark each store committed after its transaction completes;
+        // a failed SQLite transaction has already rolled back automatically.
+        var appCommitted = false;
+        var historyCommitted = false;
 
         try {
-          appTouched = true;
           await _applyAppDatabase(payload.libraryTables);
-          historyTouched = true;
+          appCommitted = true;
           await _applyHistoryDatabase(payload.historyRows);
+          historyCommitted = true;
           await _applyPreferences(payload.preferences);
         } catch (error) {
           final failureCode = error is LocalBackupException
               ? error.code
               : LocalBackupFailureCode.restoreFailedRolledBack;
           try {
-            if (historyTouched) {
+            if (historyCommitted) {
               await _applyHistoryDatabase(rollback.historyRows);
             }
-            if (appTouched) {
-              await _applyAppDatabase(rollback.libraryTables);
+            if (appCommitted) {
+              await _applyAppDatabase(
+                rollback.libraryTables,
+                verifyForeignKeys: false,
+              );
             }
-            await _applyPreferences(rollback.preferences);
+            if (historyCommitted || appCommitted) {
+              await _applyPreferences(rollback.preferences);
+            }
           } catch (rollbackError) {
             throw LocalBackupException(
               LocalBackupFailureCode.restoreFailedRollbackError,
@@ -212,19 +230,11 @@ final class LocalBackupService implements LocalBackupOperations {
     });
 
     final preferences = _capturePreferences(prefs);
-    final comics = libraryTables[AppDatabase.comicsTable]?.length ?? 0;
-    final novels =
-        (libraryTables[AppDatabase.worksTable] ??
-                const <Map<String, Object?>>[])
-            .where((row) => row['content_type'] == 'novel')
-            .length;
-    final favorites =
-        (libraryTables[AppDatabase.favoriteThreadsTable] ??
-                const <Map<String, Object?>>[])
-            .where((row) => row['removed_at'] == null)
-            .length;
-    final bookmarks =
-        libraryTables[AppDatabase.readerBookmarksTable]?.length ?? 0;
+    final summary = LocalBackupPolicy.computeSummary(
+      libraryTables: libraryTables,
+      historyRows: historyRows,
+      preferences: preferences,
+    );
 
     final manifest = LocalBackupManifest(
       format: LocalBackupFormat.formatId,
@@ -233,14 +243,7 @@ final class LocalBackupService implements LocalBackupOperations {
       exportedAt: _clock().toUtc(),
       appDbVersion: AppDatabase.dbVersion,
       historyDbVersion: HistoryLocalDb.dbVersion,
-      summary: LocalBackupSummary(
-        comics: comics,
-        novels: novels,
-        favorites: favorites,
-        bookmarks: bookmarks,
-        historyEntries: historyRows.length,
-        preferences: preferences.length,
-      ),
+      summary: summary,
       checksums: const <String, String>{},
     );
 
@@ -274,8 +277,9 @@ final class LocalBackupService implements LocalBackupOperations {
   }
 
   Future<void> _applyAppDatabase(
-    Map<String, List<Map<String, Object?>>> tables,
-  ) async {
+    Map<String, List<Map<String, Object?>>> tables, {
+    bool verifyForeignKeys = true,
+  }) async {
     final db = await _openAppDatabase();
     final tableColumns = <String, Set<String>>{};
     for (final table in LocalBackupPolicy.appDatabaseBackupTables) {
@@ -345,14 +349,16 @@ final class LocalBackupService implements LocalBackupOperations {
           }
         }
 
-        // Verify foreign-key integrity inside the same transaction so any
-        // violation rolls back atomically before commit.
-        final violations = await txn.rawQuery('PRAGMA foreign_key_check');
-        if (violations.isNotEmpty) {
-          throw LocalBackupException(
-            LocalBackupFailureCode.integrityViolation,
-            'Foreign key violations detected: ${violations.length}',
-          );
+        if (verifyForeignKeys) {
+          // Verify foreign-key integrity inside the same transaction so any
+          // violation rolls back atomically before commit.
+          final violations = await txn.rawQuery('PRAGMA foreign_key_check');
+          if (violations.isNotEmpty) {
+            throw LocalBackupException(
+              LocalBackupFailureCode.integrityViolation,
+              'Foreign key violations detected: ${violations.length}',
+            );
+          }
         }
       });
     } finally {
@@ -413,6 +419,18 @@ final class LocalBackupService implements LocalBackupOperations {
         case LocalBackupPreferenceType.stringList:
           await prefs.setStringList(key, (item.value as List<String>).toList());
       }
+    }
+    // Keep one-time migration markers completed and clear deprecated fallback
+    // keys so legacy values on this device cannot overwrite restored defaults.
+    for (final legacyKey
+        in LocalBackupPolicy.legacyPreferenceKeysToClearOnRestore) {
+      if (prefs.containsKey(legacyKey)) {
+        await prefs.remove(legacyKey);
+      }
+    }
+    for (final marker
+        in LocalBackupPolicy.completedPreferenceMigrationVersions.entries) {
+      await prefs.setInt(marker.key, marker.value);
     }
   }
 

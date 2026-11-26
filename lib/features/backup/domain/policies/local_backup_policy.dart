@@ -66,6 +66,33 @@ abstract final class LocalBackupPolicy {
 
   static const String historyEntriesTable = HistoryLocalDb.entriesTable;
 
+  /// One-time SharedPreferences migration markers that must remain marked
+  /// completed after restore so legacy SQLite settings tables cannot re-run
+  /// and overwrite restored default preferences.
+  static const Map<String, int> completedPreferenceMigrationVersions =
+      <String, int>{
+        PreferenceKeyNames.forumHtmlReaderMigrationVersion: 1,
+        PreferenceKeyNames.novelReaderMigrationVersion: 1,
+        PreferenceKeyNames.novelChapterOpenModeMigrationVersion: 1,
+        PreferenceKeyNames.libraryShelfComicMigrationVersion: 1,
+        PreferenceKeyNames.libraryShelfNovelMigrationVersion: 1,
+        PreferenceKeyNames.libraryShelfFavoriteMigrationVersion: 1,
+      };
+
+  /// Deprecated SharedPreferences keys whose fallback migration readers would
+  /// otherwise resurrect old local values when a restored backup leaves the
+  /// modern v1 key at its default (unset).
+  static const List<String> legacyPreferenceKeysToClearOnRestore = <String>[
+    PreferenceKeyNames.imageCacheMaxBytes,
+    PreferenceKeyNames.legacyImageReaderMode,
+    PreferenceKeyNames.legacyImageReaderPageFit,
+    PreferenceKeyNames.legacyImageReaderBackground,
+    PreferenceKeyNames.legacyImageReaderPageSpacing,
+    PreferenceKeyNames.legacyImageReaderShowPageIndicator,
+    PreferenceKeyNames.legacyThreadTextFontScale,
+    PreferenceKeyNames.legacyThreadTextLineHeightScale,
+  ];
+
   /// Explicit SharedPreferences allowlist mapped to expected value types.
   ///
   /// Strictly excludes TechnicalStorageKeys (cookies, WAF, account owners,
@@ -93,8 +120,6 @@ abstract final class LocalBackupPolicy {
         LocalBackupPreferenceType.string,
     PreferenceKeyNames.forumHtmlReaderPreserveAuthorFontSize:
         LocalBackupPreferenceType.boolean,
-    PreferenceKeyNames.forumHtmlReaderMigrationVersion:
-        LocalBackupPreferenceType.integer,
 
     // Image / comic reader preferences.
     PreferenceKeyNames.imageReaderSnapshotV1: LocalBackupPreferenceType.string,
@@ -103,11 +128,7 @@ abstract final class LocalBackupPolicy {
     PreferenceKeyNames.novelReaderSnapshotV1: LocalBackupPreferenceType.string,
     PreferenceKeyNames.novelChapterInteractionsDockV1:
         LocalBackupPreferenceType.string,
-    PreferenceKeyNames.novelReaderMigrationVersion:
-        LocalBackupPreferenceType.integer,
     PreferenceKeyNames.novelChapterOpenModeV1: LocalBackupPreferenceType.string,
-    PreferenceKeyNames.novelChapterOpenModeMigrationVersion:
-        LocalBackupPreferenceType.integer,
 
     // Library shelf view preferences.
     PreferenceKeyNames.libraryShelfComicSnapshotV1:
@@ -116,12 +137,6 @@ abstract final class LocalBackupPolicy {
         LocalBackupPreferenceType.string,
     PreferenceKeyNames.libraryShelfFavoriteSnapshotV1:
         LocalBackupPreferenceType.string,
-    PreferenceKeyNames.libraryShelfComicMigrationVersion:
-        LocalBackupPreferenceType.integer,
-    PreferenceKeyNames.libraryShelfNovelMigrationVersion:
-        LocalBackupPreferenceType.integer,
-    PreferenceKeyNames.libraryShelfFavoriteMigrationVersion:
-        LocalBackupPreferenceType.integer,
 
     // Composer defaults & cache budget limit.
     PreferenceKeyNames.composerDefaultsSnapshotV1:
@@ -136,8 +151,38 @@ abstract final class LocalBackupPolicy {
   static bool isAllowedPreference(String key, LocalBackupPreferenceType type) =>
       preferenceAllowlist[key] == type;
 
-  /// Strips device-local file paths and offline download flags that cannot
-  /// remain valid across devices or clean reinstalls.
+  /// Computes a canonical summary directly from verified payload data.
+  static LocalBackupSummary computeSummary({
+    required Map<String, List<Map<String, Object?>>> libraryTables,
+    required List<Map<String, Object?>> historyRows,
+    required Map<String, LocalBackupPreferenceEntry> preferences,
+  }) {
+    final comics = libraryTables[AppDatabase.comicsTable]?.length ?? 0;
+    final novels =
+        (libraryTables[AppDatabase.worksTable] ??
+                const <Map<String, Object?>>[])
+            .where((row) => row['content_type'] == 'novel')
+            .length;
+    final favorites =
+        (libraryTables[AppDatabase.favoriteThreadsTable] ??
+                const <Map<String, Object?>>[])
+            .where((row) => row['removed_at'] == null)
+            .length;
+    final bookmarks =
+        libraryTables[AppDatabase.readerBookmarksTable]?.length ?? 0;
+    return LocalBackupSummary(
+      comics: comics,
+      novels: novels,
+      favorites: favorites,
+      bookmarks: bookmarks,
+      historyEntries: historyRows.length,
+      preferences: preferences.length,
+    );
+  }
+
+  /// Strips device-local file paths, orphaned local-only cover revisions, and
+  /// offline download flags that cannot remain valid across devices or clean
+  /// reinstalls.
   static Map<String, Object?> sanitizeRow(
     String table,
     Map<String, Object?> row,
@@ -145,12 +190,53 @@ abstract final class LocalBackupPolicy {
     final copy = Map<String, Object?>.from(row);
     switch (table) {
       case AppDatabase.comicsTable:
+        if (copy.containsKey('cover_local_path')) {
+          copy['cover_local_path'] = null;
+        }
+        if (copy.containsKey('custom_cover_local_path')) {
+          copy['custom_cover_local_path'] = null;
+        }
+        if (!_hasNonEmptyString(copy['cover_image_url']) &&
+            copy.containsKey('cover_revision')) {
+          copy['cover_revision'] = 0;
+        }
+        final hasRemoteCustomCover =
+            _hasNonEmptyString(copy['custom_cover_image_url']) ||
+            _hasNonEmptyString(copy['custom_cover_source_image_url']);
+        if (!hasRemoteCustomCover) {
+          // A local-only custom cover file is not bundled; clear its revision
+          // so LibraryCoverAssetFactory falls back to cover_image_url instead
+          // of looking up a missing local asset on the new device.
+          if (copy.containsKey('custom_cover_revision')) {
+            copy['custom_cover_revision'] = 0;
+          }
+          if (copy.containsKey('custom_cover_focus_x')) {
+            copy['custom_cover_focus_x'] = null;
+          }
+          if (copy.containsKey('custom_cover_focus_y')) {
+            copy['custom_cover_focus_y'] = null;
+          }
+        }
       case AppDatabase.worksTable:
         if (copy.containsKey('cover_local_path')) {
           copy['cover_local_path'] = null;
         }
         if (copy.containsKey('custom_cover_local_path')) {
           copy['custom_cover_local_path'] = null;
+        }
+        if (!_hasNonEmptyString(copy['cover_image_url']) &&
+            copy.containsKey('cover_revision')) {
+          copy['cover_revision'] = 0;
+        }
+        // Novel custom covers are local-only image files not stored in backup.
+        if (copy.containsKey('custom_cover_revision')) {
+          copy['custom_cover_revision'] = 0;
+        }
+        if (copy.containsKey('custom_cover_focus_x')) {
+          copy['custom_cover_focus_x'] = null;
+        }
+        if (copy.containsKey('custom_cover_focus_y')) {
+          copy['custom_cover_focus_y'] = null;
         }
       case AppDatabase.episodeImagesTable:
         if (copy.containsKey('local_path')) copy['local_path'] = null;
@@ -172,4 +258,7 @@ abstract final class LocalBackupPolicy {
     }
     return copy;
   }
+
+  static bool _hasNonEmptyString(Object? value) =>
+      value is String && value.trim().isNotEmpty;
 }

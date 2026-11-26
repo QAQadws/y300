@@ -8,9 +8,20 @@ import 'package:y300/core/persistence/app_database.dart';
 import 'package:y300/core/preferences/preference_key_names.dart';
 import 'package:y300/features/backup/data/services/local_backup_service.dart';
 import 'package:y300/features/backup/domain/models/local_backup_models.dart';
+import 'package:y300/features/backup/domain/policies/local_backup_policy.dart';
 import 'package:y300/features/backup/domain/services/local_backup_archive_codec.dart';
 import 'package:y300/features/backup/domain/services/local_backup_file_gateway.dart';
+import 'package:y300/features/backup/domain/services/local_backup_restore_guard.dart';
 import 'package:y300/features/history/data/local/history_local_db.dart';
+
+class _StubRestoreGuard implements LocalBackupRestoreGuard {
+  _StubRestoreGuard({required this.busy});
+
+  bool busy;
+
+  @override
+  Future<bool> hasActiveBackgroundTasks() async => busy;
+}
 
 class _InMemoryFileGateway implements LocalBackupFileGateway {
   Uint8List? savedBytes;
@@ -333,6 +344,192 @@ void main() {
       final history = await historyDb.query(HistoryLocalDb.entriesTable);
       expect(history, hasLength(1));
       expect(history.single['target_id'], '5001');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(PreferenceKeyNames.appThemePreference), 'dark');
+    },
+  );
+
+  test(
+    'rejects restore with backgroundTasksBusy without modifying any store',
+    () async {
+      await seedSampleData();
+      final created = await service.createBackupArchive();
+      final inspection = service.inspectArchiveBytes(
+        created.bytes,
+        fileName: 'valid.y300backup',
+      );
+
+      final guardedService = LocalBackupService(
+        openAppDatabase: () async => appDb,
+        openHistoryDatabase: () async => historyDb,
+        fileGateway: gateway,
+        restoreGuard: _StubRestoreGuard(busy: true),
+      );
+
+      // Mutate theme so we can verify restore never ran.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(PreferenceKeyNames.appThemePreference, 'light');
+
+      await expectLater(
+        guardedService.restoreBackup(inspection.payload),
+        throwsA(
+          isA<LocalBackupException>().having(
+            (e) => e.code,
+            'code',
+            LocalBackupFailureCode.backgroundTasksBusy,
+          ),
+        ),
+      );
+
+      expect(prefs.getString(PreferenceKeyNames.appThemePreference), 'light');
+      expect(
+        await appDb.query(AppDatabase.comicDownloadQueueTable),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'keeps legacy preference migration markers completed after restore',
+    () async {
+      await seedSampleData();
+      final prefsBefore = await SharedPreferences.getInstance();
+      await prefsBefore.setInt(
+        PreferenceKeyNames.imageCacheMaxBytes,
+        1024 * 1024 * 1024,
+      );
+      await prefsBefore.setString(
+        PreferenceKeyNames.legacyImageReaderMode,
+        'vertical',
+      );
+
+      final emptyPayload = LocalBackupPayload(
+        manifest: LocalBackupManifest(
+          format: LocalBackupFormat.formatId,
+          formatVersion: LocalBackupFormat.formatVersion,
+          appVersion: '1.3.6+89',
+          exportedAt: DateTime.utc(2026, 11, 26),
+          appDbVersion: AppDatabase.dbVersion,
+          historyDbVersion: HistoryLocalDb.dbVersion,
+          summary: const LocalBackupSummary(
+            comics: 0,
+            novels: 0,
+            favorites: 0,
+            bookmarks: 0,
+            historyEntries: 0,
+            preferences: 0,
+          ),
+          checksums: const <String, String>{},
+        ),
+        libraryTables: const <String, List<Map<String, Object?>>>{},
+        historyRows: const <Map<String, Object?>>[],
+        preferences: const <String, LocalBackupPreferenceEntry>{},
+      );
+
+      await service.restoreBackup(emptyPayload);
+
+      final prefs = await SharedPreferences.getInstance();
+      for (final entry
+          in LocalBackupPolicy.completedPreferenceMigrationVersions.entries) {
+        expect(prefs.getInt(entry.key), entry.value);
+      }
+      // Deprecated fallback keys are cleared so old local values do not resurrect.
+      expect(prefs.containsKey(PreferenceKeyNames.imageCacheMaxBytes), isFalse);
+      expect(
+        prefs.containsKey(PreferenceKeyNames.legacyImageReaderMode),
+        isFalse,
+      );
+      // Allowlisted user preference absent in backup is reset to default.
+      expect(prefs.getString(PreferenceKeyNames.appThemePreference), isNull);
+    },
+  );
+
+  test(
+    'rolls back committed appDb cleanly when history restore stage fails',
+    () async {
+      await seedSampleData();
+      // Introduce a legacy orphan row in current appDb before restore to verify
+      // rollback succeeds with verifyForeignKeys: false.
+      await appDb.execute('PRAGMA foreign_keys = OFF');
+      await appDb.insert(AppDatabase.episodesTable, <String, Object?>{
+        'episode_id': 'legacy-orphan',
+        'comic_id': 'deleted-comic',
+        'source_tid': '9999',
+        'source_url': 'https://bbs.yamibo.com/thread-9999-1-1.html',
+        'order_index': 0,
+      });
+      await appDb.execute('PRAGMA foreign_keys = ON');
+
+      var historyOpenCount = 0;
+      final flakyService = LocalBackupService(
+        openAppDatabase: () async => appDb,
+        openHistoryDatabase: () async {
+          historyOpenCount += 1;
+          // 1st call: capture rollback snapshot. 2nd call: apply history stage.
+          if (historyOpenCount == 2) {
+            throw StateError('simulated history write failure');
+          }
+          return historyDb;
+        },
+        fileGateway: gateway,
+      );
+
+      final replacementPayload = LocalBackupPayload(
+        manifest: LocalBackupManifest(
+          format: LocalBackupFormat.formatId,
+          formatVersion: LocalBackupFormat.formatVersion,
+          appVersion: '1.3.6+89',
+          exportedAt: DateTime.utc(2026, 11, 26),
+          appDbVersion: AppDatabase.dbVersion,
+          historyDbVersion: HistoryLocalDb.dbVersion,
+          summary: const LocalBackupSummary(
+            comics: 1,
+            novels: 0,
+            favorites: 0,
+            bookmarks: 0,
+            historyEntries: 0,
+            preferences: 0,
+          ),
+          checksums: const <String, String>{},
+        ),
+        libraryTables: <String, List<Map<String, Object?>>>{
+          AppDatabase.comicsTable: <Map<String, Object?>>[
+            <String, Object?>{
+              'comic_id': 'new-comic',
+              'source_tid': '2002',
+              'source_fid': '30',
+              'title': 'Replacement Comic',
+              'created_at': 1000,
+              'updated_at': 2000,
+            },
+          ],
+        },
+        historyRows: const <Map<String, Object?>>[],
+        preferences: const <String, LocalBackupPreferenceEntry>{},
+      );
+
+      await expectLater(
+        flakyService.restoreBackup(replacementPayload),
+        throwsA(
+          isA<LocalBackupException>().having(
+            (e) => e.code,
+            'code',
+            LocalBackupFailureCode.restoreFailedRolledBack,
+          ),
+        ),
+      );
+
+      // Original appDb data (including legacy row) and preferences must be intact.
+      final comics = await appDb.query(AppDatabase.comicsTable);
+      expect(comics, hasLength(1));
+      expect(comics.single['comic_id'], 'comic-1');
+
+      final episodes = await appDb.query(AppDatabase.episodesTable);
+      expect(
+        episodes.map((row) => row['episode_id']).toSet(),
+        containsAll(<String>['ep-1', 'legacy-orphan']),
+      );
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(PreferenceKeyNames.appThemePreference), 'dark');

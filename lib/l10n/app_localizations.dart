@@ -9634,6 +9634,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'恢复失败且回滚未完全成功，建议重启应用并检查本地数据'**
   String get backupErrorRestoreRollbackFailed;
+
+  /// No description provided for @backupErrorBackgroundTasksBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前有下载或同步任务正在进行，请等待完成后再恢复备份'**
+  String get backupErrorBackgroundTasksBusy;
 }
 
 class _AppLocalizationsDelegate

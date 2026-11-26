@@ -1946,5 +1946,6 @@
   "backupErrorIntegrityViolation": "備份資料關聯驗證未通過，已保留目前本機資料",
   "backupErrorStorageIo": "讀寫備份檔案失敗，請檢查儲存空間與權限後重試",
   "backupErrorRestoreRolledBack": "還原未完成，已自動回滾並保留目前本機資料",
-  "backupErrorRestoreRollbackFailed": "還原失敗且回滾未完全成功，建議重啟應用程式並檢查本機資料"
+  "backupErrorRestoreRollbackFailed": "還原失敗且回滾未完全成功，建議重啟應用程式並檢查本機資料",
+  "backupErrorBackgroundTasksBusy": "目前有下載或同步任務正在進行，請等待完成後再還原備份"
 }

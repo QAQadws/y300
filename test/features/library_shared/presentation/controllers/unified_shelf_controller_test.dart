@@ -238,46 +238,43 @@ void main() {
       expect(second.state.selectedCategoryId, 'later');
     });
 
-    test(
-      'initialize prefers snapshot adapter without loading categories separately',
-      () async {
-        final adapter = _SnapshotShelfAdapter(
-          categories: [
-            LibraryCategory(
+    test('initialize prefers snapshot adapter without loading categories separately', () async {
+      final adapter = _SnapshotShelfAdapter(
+        categories: [
+          LibraryCategory(
+            categoryId: 'default',
+            name: 'default',
+            sortOrder: 0,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+        ],
+        queriedItems: {
+          'default': [
+            LibraryWorkItem(
+              workId: 'w1',
               categoryId: 'default',
-              name: 'default',
-              sortOrder: 0,
-              createdAt: DateTime(2026, 1, 1),
+              title: 'snapshot title',
+              unreadCount: 2,
+              totalChapterCount: 3,
+              readChapterCount: 1,
+              addedAt: DateTime.utc(2026, 1, 1),
             ),
           ],
-          queriedItems: {
-            'default': [
-              LibraryWorkItem(
-                workId: 'w1',
-                categoryId: 'default',
-                title: 'snapshot title',
-                unreadCount: 2,
-                totalChapterCount: 3,
-                readChapterCount: 1,
-                addedAt: DateTime.utc(2026, 1, 1),
-              ),
-            ],
-          },
-        );
-        final controller = UnifiedShelfController(adapter: adapter);
+        },
+      );
+      final controller = UnifiedShelfController(adapter: adapter);
 
-        await controller.initialize();
+      await controller.initialize();
 
-        expect(controller.state.isLoading, isFalse);
-        expect(
-          controller.state.itemsByCategory['default']?.single.title,
-          'snapshot title',
-        );
-        expect(adapter.snapshotCallCount, 1);
-        expect(adapter.loadCategoriesCallCount, 0);
-        expect(adapter.queryCallCount, 0);
-      },
-    );
+      expect(controller.state.isLoading, isFalse);
+      expect(
+        controller.state.itemsByCategory['default']?.single.title,
+        'snapshot title',
+      );
+      expect(adapter.snapshotCallCount, 1);
+      expect(adapter.loadCategoriesCallCount, 0);
+      expect(adapter.queryCallCount, 0);
+    });
 
     test('feature flag can disable snapshot query fallback path', () async {
       final adapter = _SnapshotShelfAdapter(
@@ -575,41 +572,35 @@ void main() {
       controller.dispose();
     });
 
-    test(
-      'disabling stale-while-revalidate makes refresh enter loading state with old content',
-      () async {
-        final adapter = _BlockingReloadShelfAdapter(
-          categories: [
-            LibraryCategory(
-              categoryId: 'default',
-              name: 'default',
-              sortOrder: 0,
-              createdAt: DateTime(2026, 1, 1),
-            ),
-          ],
-        );
-        final controller = UnifiedShelfController(
-          adapter: adapter,
-          featureFlags: ShelfFeatureFlags.defaults.copyWith(
-            useStaleWhileRevalidate: false,
+    test('disabling stale-while-revalidate makes refresh enter loading state with old content', () async {
+      final adapter = _BlockingReloadShelfAdapter(
+        categories: [
+          LibraryCategory(
+            categoryId: 'default',
+            name: 'default',
+            sortOrder: 0,
+            createdAt: DateTime(2026, 1, 1),
           ),
-        );
+        ],
+      );
+      final controller = UnifiedShelfController(
+        adapter: adapter,
+        featureFlags: ShelfFeatureFlags.defaults.copyWith(
+          useStaleWhileRevalidate: false,
+        ),
+      );
 
-        await controller.initialize();
-        final refreshFuture = controller.refresh();
-        await adapter.secondQueryStarted.future;
+      await controller.initialize();
+      final refreshFuture = controller.refresh();
+      await adapter.secondQueryStarted.future;
 
-        expect(controller.state.isLoading, isTrue);
-        expect(
-          controller.state.itemsByCategory['default']?.single.workId,
-          'w1',
-        );
+      expect(controller.state.isLoading, isTrue);
+      expect(controller.state.itemsByCategory['default']?.single.workId, 'w1');
 
-        adapter.completeSecondQuery();
-        await refreshFuture;
-        controller.dispose();
-      },
-    );
+      adapter.completeSecondQuery();
+      await refreshFuture;
+      controller.dispose();
+    });
 
     test(
       'default stale-while-revalidate keeps old content visible during refresh',
@@ -799,6 +790,87 @@ void main() {
       },
     );
 
+    test('localBackupRestore refresh signal reloads view preferences from repository', () async {
+      final bus = LibraryShelfRefreshBus();
+      addTearDown(bus.dispose);
+      final preferencesRepository = VolatileLibraryViewPreferencesRepository();
+      await preferencesRepository.save(
+        const LibraryShelfViewPreferences(
+          moduleKey: LibraryModuleKey.comic,
+          displayMode: LibraryDisplayMode.grid,
+          gridColumnCount: 3,
+          sortOption: LibraryShelfSortOption(
+            field: LibraryShelfSortField.favoriteAddedAt,
+          ),
+          filters: LibraryFilterSet(),
+          lastCategoryId: 'default',
+        ),
+      );
+      final adapter = _FakeShelfAdapter(
+        categories: <LibraryCategory>[
+          LibraryCategory(
+            categoryId: 'default',
+            name: 'default',
+            sortOrder: 0,
+            createdAt: DateTime(2026, 1, 1),
+          ),
+          LibraryCategory(
+            categoryId: 'restored',
+            name: 'restored',
+            sortOrder: 1,
+            createdAt: DateTime(2026, 1, 2),
+          ),
+        ],
+        queriedItems: <String, List<LibraryWorkItem>>{
+          'default': <LibraryWorkItem>[_workItem('w1')],
+          'restored': <LibraryWorkItem>[_workItem('w2')],
+        },
+        shelfRefreshSignals: bus.signal,
+      );
+      final reloaded = Completer<void>();
+      late final UnifiedShelfController controller;
+      controller = UnifiedShelfController(
+        adapter: adapter,
+        viewPreferencesRepository: preferencesRepository,
+        onStateChanged: () {
+          if (controller.state.displayMode == LibraryDisplayMode.list &&
+              !reloaded.isCompleted) {
+            reloaded.complete();
+          }
+        },
+      );
+      addTearDown(controller.dispose);
+
+      await controller.initialize();
+      expect(controller.state.displayMode, LibraryDisplayMode.grid);
+      expect(controller.state.gridColumnCount, 3);
+      expect(controller.state.selectedCategoryId, 'default');
+
+      // Simulate backup restore replacing persisted view preferences.
+      await preferencesRepository.save(
+        const LibraryShelfViewPreferences(
+          moduleKey: LibraryModuleKey.comic,
+          displayMode: LibraryDisplayMode.list,
+          gridColumnCount: 5,
+          sortOption: LibraryShelfSortOption(
+            field: LibraryShelfSortField.favoriteAddedAt,
+          ),
+          filters: LibraryFilterSet(),
+          lastCategoryId: 'restored',
+        ),
+      );
+
+      bus.notify(
+        modules: const <LibraryModuleKey>{LibraryModuleKey.comic},
+        reason: 'local_backup_restore',
+        source: LibraryMutationSource.localBackupRestore,
+      );
+      await reloaded.future;
+
+      expect(controller.state.displayMode, LibraryDisplayMode.list);
+      expect(controller.state.gridColumnCount, 5);
+      expect(controller.state.selectedCategoryId, 'restored');
+    });
   });
 }
 

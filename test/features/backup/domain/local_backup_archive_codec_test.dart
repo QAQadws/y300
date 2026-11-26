@@ -269,4 +269,214 @@ void main() {
       ),
     );
   });
+
+  test(
+    'sanitizes local-only cover revisions while keeping remote custom covers',
+    () {
+      final payload = buildSamplePayload(
+        extraTables: <String, List<Map<String, Object?>>>{
+          AppDatabase.comicsTable: <Map<String, Object?>>[
+            <String, Object?>{
+              'comic_id': 'c-local-only',
+              'source_tid': '101',
+              'source_fid': '30',
+              'title': 'Local Custom Cover Comic',
+              'cover_image_url': '',
+              'cover_revision': 3,
+              'custom_cover_image_url': null,
+              'custom_cover_source_image_url': null,
+              'custom_cover_local_path': '/device/custom.jpg',
+              'custom_cover_revision': 5,
+              'custom_cover_focus_x': 0.25,
+              'custom_cover_focus_y': 0.75,
+              'created_at': 1000,
+              'updated_at': 2000,
+            },
+            <String, Object?>{
+              'comic_id': 'c-remote-custom',
+              'source_tid': '102',
+              'source_fid': '30',
+              'title': 'Remote Custom Cover Comic',
+              'cover_image_url': 'https://example.com/c2.jpg',
+              'cover_revision': 2,
+              'custom_cover_image_url': 'https://example.com/custom.jpg',
+              'custom_cover_local_path': '/device/remote_custom.jpg',
+              'custom_cover_revision': 4,
+              'custom_cover_focus_x': 0.4,
+              'custom_cover_focus_y': 0.6,
+              'created_at': 1000,
+              'updated_at': 2000,
+            },
+          ],
+          AppDatabase.worksTable: <Map<String, Object?>>[
+            <String, Object?>{
+              'work_id': 'n1',
+              'content_type': 'novel',
+              'source_tid': '201',
+              'source_fid': '49',
+              'title': 'Novel With Local Custom Cover',
+              'cover_image_url': 'https://example.com/n1.jpg',
+              'cover_revision': 2,
+              'custom_cover_local_path': '/device/novel_custom.jpg',
+              'custom_cover_revision': 6,
+              'custom_cover_focus_x': 0.1,
+              'custom_cover_focus_y': 0.9,
+              'updated_at': 2000,
+            },
+          ],
+        },
+      );
+
+      final bytes = codec.encode(payload);
+      final decoded = codec.decode(
+        bytes,
+        maxAppDbVersion: AppDatabase.dbVersion,
+        maxHistoryDbVersion: HistoryLocalDb.dbVersion,
+      );
+
+      final comics = decoded.libraryTables[AppDatabase.comicsTable]!;
+      final localOnly = comics.firstWhere(
+        (row) => row['comic_id'] == 'c-local-only',
+      );
+      expect(localOnly['cover_revision'], 0);
+      expect(localOnly['custom_cover_local_path'], isNull);
+      expect(localOnly['custom_cover_revision'], 0);
+      expect(localOnly['custom_cover_focus_x'], isNull);
+      expect(localOnly['custom_cover_focus_y'], isNull);
+
+      final remoteCustom = comics.firstWhere(
+        (row) => row['comic_id'] == 'c-remote-custom',
+      );
+      expect(remoteCustom['cover_revision'], 2);
+      expect(remoteCustom['custom_cover_local_path'], isNull);
+      expect(remoteCustom['custom_cover_revision'], 4);
+      expect(remoteCustom['custom_cover_focus_x'], 0.4);
+      expect(remoteCustom['custom_cover_focus_y'], 0.6);
+
+      final novel = decoded.libraryTables[AppDatabase.worksTable]!.single;
+      expect(novel['cover_revision'], 2);
+      expect(novel['custom_cover_local_path'], isNull);
+      expect(novel['custom_cover_revision'], 0);
+      expect(novel['custom_cover_focus_x'], isNull);
+      expect(novel['custom_cover_focus_y'], isNull);
+    },
+  );
+
+  test('rejects archive exceeding maximum entry count', () {
+    final crowded = Archive();
+    for (var i = 0; i <= LocalBackupFormat.maxEntryCount; i++) {
+      final data = utf8.encode('{}');
+      crowded.addFile(ArchiveFile('entry_$i.json', data.length, data));
+    }
+    final bytes = Uint8List.fromList(ZipEncoder().encode(crowded));
+    expect(
+      () => codec.decode(
+        bytes,
+        maxAppDbVersion: AppDatabase.dbVersion,
+        maxHistoryDbVersion: HistoryLocalDb.dbVersion,
+      ),
+      throwsA(
+        isA<LocalBackupException>().having(
+          (e) => e.code,
+          'code',
+          LocalBackupFailureCode.invalidArchive,
+        ),
+      ),
+    );
+  });
+
+  test(
+    'recomputes summary from verified payload instead of manifest claims',
+    () {
+      final encoded = codec.encode(buildSamplePayload());
+      final archive = ZipDecoder().decodeBytes(encoded);
+      final spoofed = Archive();
+      for (final file in archive.files) {
+        if (file.name == LocalBackupFormat.manifestEntryName) {
+          final manifestJson =
+              jsonDecode(utf8.decode(file.content)) as Map<String, Object?>;
+          manifestJson['summary'] = <String, Object?>{
+            'comics': 999,
+            'novels': 888,
+            'favorites': 777,
+            'bookmarks': 666,
+            'historyEntries': 555,
+            'preferences': 444,
+          };
+          final rewritten = utf8.encode(jsonEncode(manifestJson));
+          spoofed.addFile(ArchiveFile(file.name, rewritten.length, rewritten));
+        } else {
+          spoofed.addFile(file);
+        }
+      }
+      final spoofedBytes = Uint8List.fromList(ZipEncoder().encode(spoofed));
+
+      final decoded = codec.decode(
+        spoofedBytes,
+        maxAppDbVersion: AppDatabase.dbVersion,
+        maxHistoryDbVersion: HistoryLocalDb.dbVersion,
+      );
+      expect(decoded.manifest.summary.comics, 1);
+      expect(decoded.manifest.summary.novels, 0);
+      expect(decoded.manifest.summary.favorites, 0);
+      expect(decoded.manifest.summary.bookmarks, 0);
+      expect(decoded.manifest.summary.historyEntries, 1);
+      expect(decoded.manifest.summary.preferences, 1);
+    },
+  );
+
+  test('rejects archive with duplicate entry names', () {
+    final duplicate = Archive()
+      ..addFile(ArchiveFile('manifest.json', 2, utf8.encode('{}')))
+      ..addFile(ArchiveFile(' manifest.json ', 2, utf8.encode('{}')));
+    final bytes = Uint8List.fromList(ZipEncoder().encode(duplicate));
+
+    expect(
+      () => codec.decode(
+        bytes,
+        maxAppDbVersion: AppDatabase.dbVersion,
+        maxHistoryDbVersion: HistoryLocalDb.dbVersion,
+      ),
+      throwsA(
+        isA<LocalBackupException>().having(
+          (e) => e.code,
+          'code',
+          LocalBackupFailureCode.invalidArchive,
+        ),
+      ),
+    );
+  });
+
+  test('rejects manifest with non-positive schema versions', () {
+    final encoded = codec.encode(buildSamplePayload());
+    final archive = ZipDecoder().decodeBytes(encoded);
+    final mutated = Archive();
+    for (final file in archive.files) {
+      if (file.name == LocalBackupFormat.manifestEntryName) {
+        final manifestJson =
+            jsonDecode(utf8.decode(file.content)) as Map<String, Object?>;
+        manifestJson['appDbVersion'] = 0;
+        final rewritten = utf8.encode(jsonEncode(manifestJson));
+        mutated.addFile(ArchiveFile(file.name, rewritten.length, rewritten));
+      } else {
+        mutated.addFile(file);
+      }
+    }
+    final bytes = Uint8List.fromList(ZipEncoder().encode(mutated));
+
+    expect(
+      () => codec.decode(
+        bytes,
+        maxAppDbVersion: AppDatabase.dbVersion,
+        maxHistoryDbVersion: HistoryLocalDb.dbVersion,
+      ),
+      throwsA(
+        isA<LocalBackupException>().having(
+          (e) => e.code,
+          'code',
+          LocalBackupFailureCode.corruptedPayload,
+        ),
+      ),
+    );
+  });
 }

@@ -32,24 +32,32 @@ final class FilePickerLocalBackupFileGateway implements LocalBackupFileGateway {
         return null;
       }
       final String displayPath;
+      final String savedFileName;
       // On desktop platforms FilePicker.saveFile returns a file:// URI without
       // writing bytes; on Android/iOS SAF writes bytes directly and may return
       // a content:// URI or an already-written file URI.
       if (uri.isScheme('file')) {
-        final target = File.fromUri(uri);
-        final alreadyWritten =
-            target.existsSync() && target.lengthSync() == bytes.length;
+        var target = File.fromUri(uri);
+        const expectedSuffix = '.${LocalBackupFormat.fileExtension}';
+        if (!target.path.toLowerCase().endsWith(expectedSuffix) &&
+            !target.existsSync()) {
+          target = File('${target.path}$expectedSuffix');
+        }
+        var alreadyWritten = false;
+        if (target.existsSync() && target.lengthSync() == bytes.length) {
+          final existing = await target.readAsBytes();
+          alreadyWritten = _bytesEqual(existing, bytes);
+        }
         if (!alreadyWritten) {
           await _writeAtomically(target, bytes);
         }
         displayPath = target.path;
+        savedFileName = _basename(target.path) ?? suggestedFileName;
       } else {
         displayPath = uri.toString();
+        savedFileName = suggestedFileName;
       }
-      return LocalBackupSavedFile(
-        fileName: suggestedFileName,
-        path: displayPath,
-      );
+      return LocalBackupSavedFile(fileName: savedFileName, path: displayPath);
     } on LocalBackupException {
       rethrow;
     } catch (error) {
@@ -90,16 +98,30 @@ final class FilePickerLocalBackupFileGateway implements LocalBackupFileGateway {
     if (!parent.existsSync()) {
       await parent.create(recursive: true);
     }
-    final temp = File(
-      '${target.path}.${DateTime.now().microsecondsSinceEpoch}.tmp',
-    );
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final temp = File('${target.path}.$stamp.tmp');
+    final backup = File('${target.path}.$stamp.bak');
+    var movedOriginalToBackup = false;
     try {
       await temp.writeAsBytes(bytes, flush: true);
       if (target.existsSync()) {
-        await target.delete();
+        await target.rename(backup.path);
+        movedOriginalToBackup = true;
       }
       await temp.rename(target.path);
+      if (movedOriginalToBackup && backup.existsSync()) {
+        try {
+          await backup.delete();
+        } catch (_) {}
+      }
     } catch (_) {
+      if (movedOriginalToBackup &&
+          !target.existsSync() &&
+          backup.existsSync()) {
+        try {
+          await backup.rename(target.path);
+        } catch (_) {}
+      }
       if (temp.existsSync()) {
         try {
           await temp.delete();
@@ -109,19 +131,29 @@ final class FilePickerLocalBackupFileGateway implements LocalBackupFileGateway {
     }
   }
 
+  static bool _bytesEqual(Uint8List a, Uint8List b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static String? _basename(String path) {
+    final normalized = path.replaceAll('\\', '/');
+    final slash = normalized.lastIndexOf('/');
+    final name = slash >= 0 ? normalized.substring(slash + 1) : normalized;
+    return name.isEmpty ? null : name;
+  }
+
+  // Use FileType.any for both saving and picking because Android SAF providers
+  // frequently reject or rewrite unknown custom extensions (.y300backup).
   static Future<Uri?> _defaultSaveFile({
     required String fileName,
     required Uint8List bytes,
-  }) => FilePicker.saveFile(
-    fileName: fileName,
-    type: FileType.custom,
-    allowedExtensions: const <String>[LocalBackupFormat.fileExtension],
-    bytes: bytes,
-  );
+  }) =>
+      FilePicker.saveFile(fileName: fileName, type: FileType.any, bytes: bytes);
 
-  // Use FileType.any because Android SAF frequently does not recognize custom
-  // extensions such as .y300backup; archive structure and checksums are
-  // strictly validated after reading.
   static Future<PlatformFile?> _defaultPickFile() =>
       FilePicker.pickFile(type: FileType.any);
 }

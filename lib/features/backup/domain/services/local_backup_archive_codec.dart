@@ -90,26 +90,48 @@ final class LocalBackupArchiveCodec {
     }
     final Archive archive;
     try {
-      archive = ZipDecoder().decodeBytes(bytes, verify: true);
+      // Keep verify: false so entry counts and declared uncompressed sizes are
+      // validated before decompressing any entry payload; SHA-256 verification
+      // below checks payload integrity.
+      archive = ZipDecoder().decodeBytes(bytes, verify: false);
     } catch (_) {
       throw const LocalBackupException(LocalBackupFailureCode.invalidArchive);
     }
     if (archive.files.isEmpty) {
       throw const LocalBackupException(LocalBackupFailureCode.invalidArchive);
     }
+    if (archive.files.length > LocalBackupFormat.maxEntryCount) {
+      throw const LocalBackupException(LocalBackupFailureCode.invalidArchive);
+    }
 
     final entries = <String, Uint8List>{};
+    var totalDeclaredBytes = 0;
+    var totalUncompressedBytes = 0;
     for (final file in archive.files) {
       if (!file.isFile) continue;
       final name = file.name.trim();
-      if (name.contains('..') || name.startsWith('/') || name.contains('\\')) {
+      if (name.isEmpty ||
+          name.contains('..') ||
+          name.startsWith('/') ||
+          name.contains('\\') ||
+          entries.containsKey(name)) {
         throw const LocalBackupException(LocalBackupFailureCode.invalidArchive);
       }
-      if (file.size > LocalBackupFormat.maxEntryUncompressedBytes) {
+      if (file.size < 0 ||
+          file.size > LocalBackupFormat.maxEntryUncompressedBytes) {
+        throw const LocalBackupException(LocalBackupFailureCode.fileTooLarge);
+      }
+      totalDeclaredBytes += file.size;
+      if (totalDeclaredBytes > LocalBackupFormat.maxTotalUncompressedBytes) {
         throw const LocalBackupException(LocalBackupFailureCode.fileTooLarge);
       }
       final data = file.content;
       if (data.length > LocalBackupFormat.maxEntryUncompressedBytes) {
+        throw const LocalBackupException(LocalBackupFailureCode.fileTooLarge);
+      }
+      totalUncompressedBytes += data.length;
+      if (totalUncompressedBytes >
+          LocalBackupFormat.maxTotalUncompressedBytes) {
         throw const LocalBackupException(LocalBackupFailureCode.fileTooLarge);
       }
       entries[name] = data;
@@ -156,9 +178,24 @@ final class LocalBackupArchiveCodec {
     final libraryTables = _parseLibraryTables(_decodeJsonMap(libraryBytes));
     final historyRows = _parseHistoryRows(_decodeJsonMap(historyBytes));
     final preferences = _parsePreferences(_decodeJsonMap(preferencesBytes));
+    final verifiedSummary = LocalBackupPolicy.computeSummary(
+      libraryTables: libraryTables,
+      historyRows: historyRows,
+      preferences: preferences,
+    );
+    final verifiedManifest = LocalBackupManifest(
+      format: manifest.format,
+      formatVersion: manifest.formatVersion,
+      appVersion: manifest.appVersion,
+      exportedAt: manifest.exportedAt,
+      appDbVersion: manifest.appDbVersion,
+      historyDbVersion: manifest.historyDbVersion,
+      summary: verifiedSummary,
+      checksums: manifest.checksums,
+    );
 
     return LocalBackupPayload(
-      manifest: manifest,
+      manifest: verifiedManifest,
       libraryTables: libraryTables,
       historyRows: historyRows,
       preferences: preferences,

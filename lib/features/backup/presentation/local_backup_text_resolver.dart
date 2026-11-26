@@ -18,6 +18,8 @@ abstract final class LocalBackupTextResolver {
       LocalBackupFailureCode.integrityViolation =>
         l10n.backupErrorIntegrityViolation,
       LocalBackupFailureCode.storageIo => l10n.backupErrorStorageIo,
+      LocalBackupFailureCode.backgroundTasksBusy =>
+        l10n.backupErrorBackgroundTasksBusy,
       LocalBackupFailureCode.restoreFailedRolledBack =>
         l10n.backupErrorRestoreRolledBack,
       LocalBackupFailureCode.restoreFailedRollbackError =>

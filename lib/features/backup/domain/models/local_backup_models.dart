@@ -12,6 +12,8 @@ abstract final class LocalBackupFormat {
 
   static const int maxArchiveBytes = 64 * 1024 * 1024;
   static const int maxEntryUncompressedBytes = 128 * 1024 * 1024;
+  static const int maxTotalUncompressedBytes = 128 * 1024 * 1024;
+  static const int maxEntryCount = 16;
 }
 
 enum LocalBackupFailureCode {
@@ -23,6 +25,7 @@ enum LocalBackupFailureCode {
   corruptedPayload,
   integrityViolation,
   storageIo,
+  backgroundTasksBusy,
   restoreFailedRolledBack,
   restoreFailedRollbackError,
 }
@@ -138,7 +141,9 @@ final class LocalBackupManifest {
     if (appVersion is! String ||
         exportedAtRaw is! String ||
         appDbVersion is! int ||
+        appDbVersion <= 0 ||
         historyDbVersion is! int ||
+        historyDbVersion <= 0 ||
         summaryRaw is! Map ||
         checksumsRaw is! Map) {
       throw const LocalBackupException(LocalBackupFailureCode.corruptedPayload);
