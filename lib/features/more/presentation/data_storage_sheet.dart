@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:y300/features/backup/presentation/local_backup_section.dart';
@@ -45,10 +46,22 @@ class DataStorageSheet extends ConsumerWidget {
             ),
           ),
           data: (viewState) {
+            final theme = Theme.of(context);
+            final scheme = theme.colorScheme;
+            final debugActions = buildDataStorageDebugActionWidgets(
+              enabled: !viewState.isUpdating,
+              l10n: l10n,
+              onReloadUsage: () => ref
+                  .read(dataStorageControllerProvider.notifier)
+                  .reloadUsage(),
+              onExportDiagnostics: () => ref
+                  .read(dataStorageControllerProvider.notifier)
+                  .exportCacheDiagnostics(),
+            );
             return ListView(
               key: const Key('data-storage-sheet'),
               shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
               children: [
                 if (migrationResult.status.phase ==
                         StorageRootMigrationPhase.blocked ||
@@ -71,65 +84,147 @@ class DataStorageSheet extends ConsumerWidget {
                         .read(storageRootMigrationControllerProvider.notifier)
                         .retry(),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                 ],
-                ...buildDataStorageDebugActionWidgets(
-                  enabled: !viewState.isUpdating,
-                  l10n: l10n,
-                  onReloadUsage: () => ref
-                      .read(dataStorageControllerProvider.notifier)
-                      .reloadUsage(),
-                  onExportDiagnostics: () => ref
-                      .read(dataStorageControllerProvider.notifier)
-                      .exportCacheDiagnostics(),
-                ),
-                ListTile(
-                  key: const Key('data-storage-cache-usage'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    l10n.moreStorageClearCache,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  trailing: FilledButton(
-                    key: const Key('data-storage-clear-cache-button'),
-                    onPressed: viewState.isUpdating
-                        ? null
-                        : () => ref
-                              .read(dataStorageControllerProvider.notifier)
-                              .clearCache(),
-                    child: Text(l10n.moreStorageClear),
+                Text(
+                  l10n.moreStorageCacheSectionTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  formatDataStorageBytes(viewState.clearableCacheBytes),
-                  key: const Key('data-storage-clearable-cache-size'),
-                  style: Theme.of(context).textTheme.bodyMedium,
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        key: const Key('data-storage-cache-usage'),
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  formatDataStorageBytes(
+                                    viewState.clearableCacheBytes,
+                                  ),
+                                  key: const Key(
+                                    'data-storage-clearable-cache-size',
+                                  ),
+                                  style: theme.textTheme.headlineSmall
+                                      ?.copyWith(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.1,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.moreStorageClearableCacheLabel,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton(
+                            key: const Key('data-storage-clear-cache-button'),
+                            style: FilledButton.styleFrom(
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 11,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            onPressed: viewState.isUpdating
+                                ? null
+                                : () => ref
+                                      .read(
+                                        dataStorageControllerProvider.notifier,
+                                      )
+                                      .clearCache(),
+                            child: Text(l10n.moreStorageClearCache),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _CacheLimitControl(
+                        valueBytes: viewState.cacheMaxBytes,
+                        enabled: !viewState.isUpdating,
+                        onCommit: (bytes) => ref
+                            .read(dataStorageControllerProvider.notifier)
+                            .updateCacheMaxBytes(bytes),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        l10n.moreStorageCacheDescription,
+                        key: const Key('data-storage-cache-hint'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 12),
-                buildDataStorageDebugOverview(viewState.usageReport, l10n),
-                const SizedBox(height: 8),
-                _CacheLimitControl(
-                  valueBytes: viewState.cacheMaxBytes,
-                  enabled: !viewState.isUpdating,
-                  onCommit: (bytes) => ref
-                      .read(dataStorageControllerProvider.notifier)
-                      .updateCacheMaxBytes(bytes),
-                ),
-                Text(
-                  l10n.moreStorageCacheDescription,
-                  key: const Key('data-storage-cache-hint'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                const SizedBox(height: 20),
                 LocalBackupSection(
                   enabled: !viewState.isUpdating,
                   onRestored: () => ref
                       .read(dataStorageControllerProvider.notifier)
                       .refreshAfterRestore(),
                 ),
+                if (kDebugMode) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    l10n.moreStorageDebugSectionTitle,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        buildDataStorageDebugOverview(
+                          viewState.usageReport,
+                          l10n,
+                        ),
+                        if (debugActions.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          ...debugActions,
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ],
             );
           },
@@ -297,25 +392,49 @@ class _CacheLimitControlState extends State<_CacheLimitControl> {
   @override
   Widget build(BuildContext context) {
     final valueMb = _valueMb.round();
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          AppLocalizations.of(context).moreStorageMaximumCache('$valueMb MB'),
+        Row(
           key: const Key('data-storage-cache-max-label'),
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              l10n.moreStorageMaximumCacheLabel,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              '$valueMb MB',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
-        Slider(
-          key: const Key('data-storage-cache-max-slider'),
-          value: _valueMb,
-          min: _CacheLimitControl._minMb,
-          max: _CacheLimitControl._maxMb,
-          divisions: 15,
-          label: '$valueMb MB',
-          onChangeStart: widget.enabled ? (_) => _dragging = true : null,
-          onChanged: widget.enabled
-              ? (value) => setState(() => _valueMb = value)
-              : null,
-          onChangeEnd: widget.enabled ? _commit : null,
+        const SizedBox(height: 4),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(padding: EdgeInsets.zero),
+          child: Slider(
+            key: const Key('data-storage-cache-max-slider'),
+            value: _valueMb,
+            min: _CacheLimitControl._minMb,
+            max: _CacheLimitControl._maxMb,
+            divisions: 15,
+            label: '$valueMb MB',
+            onChangeStart: widget.enabled ? (_) => _dragging = true : null,
+            onChanged: widget.enabled
+                ? (value) => setState(() => _valueMb = value)
+                : null,
+            onChangeEnd: widget.enabled ? _commit : null,
+          ),
         ),
       ],
     );

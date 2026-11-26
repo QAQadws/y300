@@ -30,76 +30,131 @@ class _LocalBackupSectionState extends ConsumerState<LocalBackupSection> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final busyLabel = switch (_busyPhase) {
       _LocalBackupBusyPhase.exporting => l10n.backupExportInProgress,
       _LocalBackupBusyPhase.inspecting => l10n.backupInspectInProgress,
       _LocalBackupBusyPhase.restoring => l10n.backupRestoreInProgress,
       null => null,
     };
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
 
     return Column(
       key: const Key('data-storage-backup-section'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Divider(height: 28),
         Text(
           l10n.backupSectionTitle,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: scheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(l10n.backupSectionDescription, style: theme.textTheme.bodySmall),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.tonalIcon(
-                key: const Key('local-backup-export-button'),
-                onPressed: _canAct ? () => unawaited(_exportBackup()) : null,
-                icon: const Icon(Icons.upload_file_outlined),
-                label: Text(l10n.backupExportAction),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                key: const Key('local-backup-import-button'),
-                onPressed: _canAct ? () => unawaited(_importBackup()) : null,
-                icon: const Icon(Icons.restore_outlined),
-                label: Text(l10n.backupImportAction),
-              ),
-            ),
-          ],
-        ),
-        if (busyLabel != null) ...[
-          const SizedBox(height: 12),
-          Row(
-            key: const Key('local-backup-busy-status'),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox.square(
-                dimension: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
+              Text(
+                l10n.backupSectionDescription,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(busyLabel, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      key: const Key('local-backup-export-button'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.secondaryContainer,
+                        foregroundColor: scheme.onSecondaryContainer,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        shape: buttonShape,
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onPressed: _canAct
+                          ? () => unawaited(_exportBackup())
+                          : null,
+                      icon: const Icon(Icons.upload_file_outlined, size: 18),
+                      label: Text(l10n.backupExportAction),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      key: const Key('local-backup-import-button'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        foregroundColor: scheme.onSurface,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        shape: buttonShape,
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onPressed: _canAct
+                          ? () => unawaited(_importBackup())
+                          : null,
+                      icon: const Icon(Icons.restore_outlined, size: 18),
+                      label: Text(l10n.backupImportAction),
+                    ),
+                  ),
+                ],
               ),
+              if (busyLabel != null) ...[
+                const SizedBox(height: 12),
+                Row(
+                  key: const Key('local-backup-busy-status'),
+                  children: [
+                    const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(busyLabel, style: theme.textTheme.bodySmall),
+                    ),
+                  ],
+                ),
+              ] else if (_statusMessage != null) ...[
+                const SizedBox(height: 10),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _statusMessage!,
+                    key: const Key('local-backup-status-message'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: _statusIsError ? scheme.error : scheme.primary,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
-        ] else if (_statusMessage != null) ...[
-          const SizedBox(height: 10),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _statusMessage!,
-              key: const Key('local-backup-status-message'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: _statusIsError
-                    ? theme.colorScheme.error
-                    : theme.colorScheme.primary,
-              ),
-            ),
-          ),
-        ],
+        ),
       ],
     );
   }

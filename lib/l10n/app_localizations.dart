@@ -4677,6 +4677,30 @@ abstract class AppLocalizations {
   /// **'清理'**
   String get moreStorageClear;
 
+  /// No description provided for @moreStorageCacheSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存管理'**
+  String get moreStorageCacheSectionTitle;
+
+  /// No description provided for @moreStorageClearableCacheLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'可清理缓存'**
+  String get moreStorageClearableCacheLabel;
+
+  /// No description provided for @moreStorageMaximumCacheLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大缓存'**
+  String get moreStorageMaximumCacheLabel;
+
+  /// No description provided for @moreStorageDebugSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'调试诊断'**
+  String get moreStorageDebugSectionTitle;
+
   /// No description provided for @moreStorageCacheDescription.
   ///
   /// In zh, this message translates to:

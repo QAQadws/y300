@@ -2834,6 +2834,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get moreStorageClear => '清理';
 
   @override
+  String get moreStorageCacheSectionTitle => '缓存管理';
+
+  @override
+  String get moreStorageClearableCacheLabel => '可清理缓存';
+
+  @override
+  String get moreStorageMaximumCacheLabel => '最大缓存';
+
+  @override
+  String get moreStorageDebugSectionTitle => '调试诊断';
+
+  @override
   String get moreStorageCacheDescription =>
       '清理 HTML、解析快照与常规图片缓存；长期缓存、封面、离线内容和用户数据会保留。';
 
@@ -8563,6 +8575,18 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get moreStorageClear => '清理';
+
+  @override
+  String get moreStorageCacheSectionTitle => '快取管理';
+
+  @override
+  String get moreStorageClearableCacheLabel => '可清理快取';
+
+  @override
+  String get moreStorageMaximumCacheLabel => '最大快取';
+
+  @override
+  String get moreStorageDebugSectionTitle => '偵錯診斷';
 
   @override
   String get moreStorageCacheDescription =>
