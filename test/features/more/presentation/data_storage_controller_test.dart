@@ -49,6 +49,21 @@ void main() {
       expect(state.customStoragePath, isNull);
       expect(state.storagePath, 'C:/default-storage');
       expect(storage.prepareRootCalls, 1);
+
+      // Rebuilding via invalidate must not fail with LateInitializationError.
+      container.invalidate(dataStorageControllerProvider);
+      final rebuilt = await container.read(
+        dataStorageControllerProvider.future,
+      );
+      expect(rebuilt.storagePath, 'C:/default-storage');
+
+      await container
+          .read(dataStorageControllerProvider.notifier)
+          .refreshAfterRestore();
+      expect(
+        container.read(dataStorageControllerProvider).value?.storagePath,
+        'C:/default-storage',
+      );
     },
   );
 

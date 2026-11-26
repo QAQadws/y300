@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:y300/features/backup/presentation/local_backup_section.dart';
 import 'package:y300/features/more/presentation/data_storage_controller.dart';
 import 'package:y300/features/more/presentation/data_storage_debug_actions.dart';
 import 'package:y300/features/more/presentation/data_storage_debug_overview.dart';
@@ -122,6 +123,12 @@ class DataStorageSheet extends ConsumerWidget {
                   l10n.moreStorageCacheDescription,
                   key: const Key('data-storage-cache-hint'),
                   style: Theme.of(context).textTheme.bodySmall,
+                ),
+                LocalBackupSection(
+                  enabled: !viewState.isUpdating,
+                  onRestored: () => ref
+                      .read(dataStorageControllerProvider.notifier)
+                      .refreshAfterRestore(),
                 ),
               ],
             );

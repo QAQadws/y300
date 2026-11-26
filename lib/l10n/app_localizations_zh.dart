@@ -5637,6 +5637,103 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get threadFavoriteParseQueueFailed => '收藏成功，但未能加入解析队列，可在收藏页手动解析';
+
+  @override
+  String get backupSectionTitle => '本地备份与恢复';
+
+  @override
+  String get backupSectionDescription =>
+      '导出或恢复书架、阅读进度、书签、浏览记录与外观/阅读偏好；不包含可再生缓存、草稿与登录凭据。';
+
+  @override
+  String get backupExportAction => '导出备份';
+
+  @override
+  String get backupImportAction => '导入恢复';
+
+  @override
+  String get backupExportInProgress => '正在导出备份…';
+
+  @override
+  String get backupInspectInProgress => '正在校验备份文件…';
+
+  @override
+  String get backupRestoreInProgress => '正在恢复本地数据…';
+
+  @override
+  String backupExportSuccess(String fileName) {
+    return '备份已导出：$fileName';
+  }
+
+  @override
+  String get backupRestoreConfirmTitle => '确认恢复本地备份';
+
+  @override
+  String get backupRestoreConfirmMessage =>
+      '恢复将覆盖当前设备的书架、阅读进度、书签、浏览记录以及外观/阅读偏好，但不会影响登录状态与本地缓存。';
+
+  @override
+  String get backupRestoreConfirmButton => '确认恢复';
+
+  @override
+  String backupPreviewFileName(String fileName) {
+    return '文件：$fileName';
+  }
+
+  @override
+  String backupPreviewExportedAt(String time) {
+    return '备份时间：$time';
+  }
+
+  @override
+  String backupPreviewAppVersion(String version) {
+    return '来源版本：$version';
+  }
+
+  @override
+  String backupPreviewSummary(
+    int comics,
+    int novels,
+    int favorites,
+    int bookmarks,
+    int history,
+    int preferences,
+  ) {
+    return '漫画 $comics · 小说 $novels · 收藏 $favorites · 书签 $bookmarks · 记录 $history · 偏好 $preferences';
+  }
+
+  @override
+  String get backupRestoreSuccess => '本地备份已恢复，相关页面与设置已同步更新';
+
+  @override
+  String get backupErrorFileTooLarge => '备份文件过大，无法读取';
+
+  @override
+  String get backupErrorInvalidArchive => '无法读取备份文件，请确认文件完整有效';
+
+  @override
+  String get backupErrorUnsupportedFormat => '所选文件不是 Y300 本地备份包';
+
+  @override
+  String get backupErrorUnsupportedVersion => '该备份由更新版本创建，请先更新应用后再恢复';
+
+  @override
+  String get backupErrorChecksumMismatch => '备份文件校验失败，内容可能已损坏或被修改';
+
+  @override
+  String get backupErrorCorruptedPayload => '备份数据结构异常，无法恢复';
+
+  @override
+  String get backupErrorIntegrityViolation => '备份数据关联校验未通过，已保留当前本地数据';
+
+  @override
+  String get backupErrorStorageIo => '读写备份文件失败，请检查存储空间与权限后重试';
+
+  @override
+  String get backupErrorRestoreRolledBack => '恢复未完成，已自动回滚并保留当前本地数据';
+
+  @override
+  String get backupErrorRestoreRollbackFailed => '恢复失败且回滚未完全成功，建议重启应用并检查本地数据';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -11273,4 +11370,101 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get threadFavoriteParseQueueFailed => '收藏成功，但未能加入解析佇列，可在收藏頁手動解析';
+
+  @override
+  String get backupSectionTitle => '本機備份與還原';
+
+  @override
+  String get backupSectionDescription =>
+      '匯出或還原書架、閱讀進度、書籤、瀏覽紀錄與外觀／閱讀偏好；不包含可再生快取、草稿與登入憑證。';
+
+  @override
+  String get backupExportAction => '匯出備份';
+
+  @override
+  String get backupImportAction => '匯入還原';
+
+  @override
+  String get backupExportInProgress => '正在匯出備份…';
+
+  @override
+  String get backupInspectInProgress => '正在驗證備份檔案…';
+
+  @override
+  String get backupRestoreInProgress => '正在還原本機資料…';
+
+  @override
+  String backupExportSuccess(String fileName) {
+    return '備份已匯出：$fileName';
+  }
+
+  @override
+  String get backupRestoreConfirmTitle => '確認還原本機備份';
+
+  @override
+  String get backupRestoreConfirmMessage =>
+      '還原將覆蓋目前裝置的書架、閱讀進度、書籤、瀏覽紀錄以及外觀／閱讀偏好，但不會影響登入狀態與本機快取。';
+
+  @override
+  String get backupRestoreConfirmButton => '確認還原';
+
+  @override
+  String backupPreviewFileName(String fileName) {
+    return '檔案：$fileName';
+  }
+
+  @override
+  String backupPreviewExportedAt(String time) {
+    return '備份時間：$time';
+  }
+
+  @override
+  String backupPreviewAppVersion(String version) {
+    return '來源版本：$version';
+  }
+
+  @override
+  String backupPreviewSummary(
+    int comics,
+    int novels,
+    int favorites,
+    int bookmarks,
+    int history,
+    int preferences,
+  ) {
+    return '漫畫 $comics · 小說 $novels · 收藏 $favorites · 書籤 $bookmarks · 紀錄 $history · 偏好 $preferences';
+  }
+
+  @override
+  String get backupRestoreSuccess => '本機備份已還原，相關頁面與設定已同步更新';
+
+  @override
+  String get backupErrorFileTooLarge => '備份檔案過大，無法讀取';
+
+  @override
+  String get backupErrorInvalidArchive => '無法讀取備份檔案，請確認檔案完整有效';
+
+  @override
+  String get backupErrorUnsupportedFormat => '所選檔案不是 Y300 本機備份檔';
+
+  @override
+  String get backupErrorUnsupportedVersion => '此備份由較新版本建立，請先更新應用程式後再還原';
+
+  @override
+  String get backupErrorChecksumMismatch => '備份檔案驗證失敗，內容可能已損壞或遭修改';
+
+  @override
+  String get backupErrorCorruptedPayload => '備份資料結構異常，無法還原';
+
+  @override
+  String get backupErrorIntegrityViolation => '備份資料關聯驗證未通過，已保留目前本機資料';
+
+  @override
+  String get backupErrorStorageIo => '讀寫備份檔案失敗，請檢查儲存空間與權限後重試';
+
+  @override
+  String get backupErrorRestoreRolledBack => '還原未完成，已自動回滾並保留目前本機資料';
+
+  @override
+  String get backupErrorRestoreRollbackFailed => '還原失敗且回滾未完全成功，建議重啟應用程式並檢查本機資料';
 }
