@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:animated_flip_counter/animated_flip_counter.dart';
 import 'package:flutter/material.dart';
+
 import '../../../test_support/localized_test_app.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +19,9 @@ import 'package:y300/core/network/api_result.dart';
 import 'package:y300/core/network/cookie_store.dart';
 import 'package:y300/core/network/yamibo_forum_transport_providers.dart';
 import 'package:y300/core/network/webview_cookie_sync_service.dart';
+
 import '../../../support/forum_auth_test_support.dart';
+
 import 'package:y300/features/auth/application/auth_session_controller.dart';
 import 'package:y300/features/auth/presentation/login_webview_page.dart';
 import 'package:y300/features/composer_shared/presentation/controllers/composer_unused_image_management_controller.dart';
@@ -40,6 +46,7 @@ import 'package:y300/features/profile/presentation/profile_blog_page.dart';
 import 'package:y300/features/profile/presentation/user_profile_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/features/thread/presentation/html_rendering/forum_html_renderer_prototype_page.dart';
+
 import '../../profile/test_support/blog_directory_fixture.dart';
 import '../../profile/test_support/friend_read_fixture.dart';
 import '../../messages/support/message_test_repository.dart';
@@ -224,9 +231,8 @@ void main() {
               MessageCenterTab.messages,
             );
             expect(
-              ProviderScope.containerOf(
-                tester.element(destination),
-              ).read(messageAccountIdProvider),
+              ProviderScope.containerOf(tester.element(destination))
+                  .read(messageAccountIdProvider),
               '100',
             );
             expect(messages.reads.single.query.target, isNull);
@@ -274,6 +280,162 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'returning from my content unlocks all account entries immediately while summary refreshes in background',
+    (tester) async {
+      final postVisitRefresh = Completer<void>();
+      final friends = _emptyFriends();
+      final webLaunches = <ForumWebViewLaunchConfig>[];
+      final summary = _AccountSummaryRepository(
+        () => const CurrentUserProfileData(
+          identity: ProfileUserIdentity(userId: '100', displayName: 'tester'),
+          creditTotal: 42,
+        ),
+        beforeReturn: (readCount) =>
+            readCount >= 2 ? postVisitRefresh.future : Future<void>.value(),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._moreAuthOverrides(
+              _FakeAuthRepository(isLoggedIn: true),
+              summaryRepository: summary,
+            ),
+            userThreadDirectoryRepositoryProvider.overrideWithValue(
+              _ThreadDirectoryRepository(),
+            ),
+            friendFeedRepositoryProvider.overrideWithValue(friends),
+            friendRemovalCommandProvider.overrideWithValue(
+              FriendRemovalFixture(),
+            ),
+            forumImageRefererProvider.overrideWithValue(
+              'https://bbs.yamibo.com/',
+            ),
+            forumWebViewRouteFactoryProvider.overrideWithValue(
+              _profileWebRoutes(webLaunches),
+            ),
+            composerUnusedImageManagementControllerProvider.overrideWith(
+              _FakeUnusedImagesController.new,
+            ),
+            appAppearanceControllerProvider.overrideWith(
+              () => _FakeAppAppearanceController(),
+            ),
+          ],
+          child: const LocalizedTestApp(home: MorePage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final friendsEntry = find.byKey(const Key('more-my-friends-entry'));
+      await _scrollUntilVisibleIfNeeded(tester, friendsEntry);
+      await tester.tap(friendsEntry);
+      await tester.pumpAndSettle();
+      expect(find.byType(MyFriendsPage), findsOneWidget);
+
+      // Pop back to More while the background post-visit summary refresh is still in flight.
+      Navigator.of(tester.element(find.byType(MyFriendsPage))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(MorePage), findsOneWidget);
+      expect(summary.reads, 2);
+      expect(postVisitRefresh.isCompleted, isFalse);
+
+      // Account entries and unused images must already be clickable before refresh completes.
+      await tester.drag(
+        find.byKey(const Key('more-page-list')),
+        const Offset(0, 400),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<InkWell>(find.byKey(const Key('more-account-avatar')))
+            .onTap,
+        isNotNull,
+      );
+      expect(_accountStatisticButton(tester, 'threads').onTap, isNotNull);
+      expect(_accountStatisticButton(tester, 'replies').onTap, isNotNull);
+      expect(_accountStatisticButton(tester, 'credits').onTap, isNotNull);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('more-logout-entry')))
+            .onPressed,
+        isNotNull,
+      );
+      for (final key in const [
+        Key('more-my-messages-entry'),
+        Key('more-my-blogs-entry'),
+        Key('more-my-friends-entry'),
+        Key('more-unused-images-entry'),
+      ]) {
+        final entry = find.byKey(key);
+        await _scrollUntilVisibleIfNeeded(tester, entry);
+        expect(tester.widget<ListTile>(entry).onTap, isNotNull);
+      }
+
+      // Opening unused images succeeds immediately while summary refresh is pending.
+      await tester.tap(find.byKey(const Key('more-unused-images-entry')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ComposerUnusedImageManagementPage), findsOneWidget);
+
+      postVisitRefresh.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'pull to refresh retries inconclusive auth verification and re-enables account entries',
+    (tester) async {
+      final authRepository = _FakeAuthRepository(
+        isLoggedIn: true,
+        failRefresh: true,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._moreAuthOverrides(authRepository),
+            appAppearanceControllerProvider.overrideWith(
+              () => _FakeAppAppearanceController(),
+            ),
+          ],
+          child: const LocalizedTestApp(home: MorePage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widget<InkWell>(find.byKey(const Key('more-account-avatar')))
+            .onTap,
+        isNull,
+      );
+      final messagesEntry = find.byKey(const Key('more-my-messages-entry'));
+      await _scrollUntilVisibleIfNeeded(tester, messagesEntry);
+      expect(tester.widget<ListTile>(messagesEntry).onTap, isNull);
+
+      // Network recovers: pull to refresh retries auth verification and restores clicks.
+      authRepository.failRefresh = false;
+      final refreshIndicator = tester.widget<RefreshIndicator>(
+        find.byType(RefreshIndicator),
+      );
+      await refreshIndicator.onRefresh();
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<ListTile>(messagesEntry).onTap, isNotNull);
+      await tester.drag(
+        find.byKey(const Key('more-page-list')),
+        const Offset(0, 400),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<InkWell>(find.byKey(const Key('more-account-avatar')))
+            .onTap,
+        isNotNull,
+      );
+      expect(_accountStatisticButton(tester, 'threads').onTap, isNotNull);
+    },
+  );
 
   for (final completesLogin in [true, false]) {
     testWidgets(
@@ -1665,9 +1827,10 @@ List<Override> _moreAuthOverrides(
 ];
 
 class _AccountSummaryRepository implements CurrentAccountSummaryRepository {
-  _AccountSummaryRepository(this.currentData);
+  _AccountSummaryRepository(this.currentData, {this.beforeReturn});
 
   final CurrentUserProfileData Function() currentData;
+  final Future<void> Function(int readCount)? beforeReturn;
   int reads = 0;
 
   @override
@@ -1687,6 +1850,10 @@ class _AccountSummaryRepository implements CurrentAccountSummaryRepository {
     CacheLoadPolicy cachePolicy = CacheLoadPolicy.cacheFirst,
   }) async {
     reads++;
+    final gate = beforeReturn;
+    if (gate != null) {
+      await gate(reads);
+    }
     return DataReadSuccess(
       data: currentData(),
       capabilities: capabilities.toReadCapabilities(),
@@ -1745,8 +1912,10 @@ class _FakeUnusedImagesController
 }
 
 class _FakeAuthRepository implements AuthRepository {
-  _FakeAuthRepository({required bool isLoggedIn}) : _isLoggedIn = isLoggedIn;
+  _FakeAuthRepository({required bool isLoggedIn, this.failRefresh = false})
+    : _isLoggedIn = isLoggedIn;
   bool _isLoggedIn;
+  bool failRefresh;
   var logoutCount = 0;
   @override
   Future<ApiResult<SessionInfo>> login({
@@ -1767,6 +1936,11 @@ class _FakeAuthRepository implements AuthRepository {
 
   @override
   Future<ApiResult<SessionInfo>> refreshSession() async {
+    if (failRefresh) {
+      return const ApiFailure(
+        ApiError(type: ApiErrorType.network, message: 'network_unavailable'),
+      );
+    }
     return ApiSuccess(
       _isLoggedIn
           ? _session
