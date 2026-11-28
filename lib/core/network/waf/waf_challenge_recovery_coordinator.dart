@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:y300/core/network/browser_user_agents.dart';
+import 'package:y300/core/network/waf/waf_challenge_clearance.dart';
 import 'package:y300/core/network/waf/waf_challenge_detector.dart';
 
 /// Result of a background WAF recovery attempt.
@@ -29,21 +30,38 @@ final class WafChallengeRecoveryRequest {
     required this.method,
     required this.evidence,
     this.userAgent = BrowserUserAgents.mobile,
+    this.readTarget,
+    this.isCancelled,
   });
 
   final Uri triggeringUri;
   final String method;
   final WafChallengeEvidence evidence;
   final String userAgent;
+  final WafChallengeReadTarget? readTarget;
+  final bool Function()? isCancelled;
 }
+
+/// A read-only endpoint that needs its own browser visit and native proof.
+final class WafChallengeReadTarget {
+  const WafChallengeReadTarget({
+    required this.uri,
+    required this.accountId,
+    required this.probe,
+  });
+
+  final Uri uri;
+  final String accountId;
+  final Future<WafChallengeClearance> Function() probe;
+}
+
+typedef _RecoveryScope = ({Uri uri, String accountId, String userAgent});
 
 /// Bridges transport-level challenge detection to one background browser.
 ///
 /// The coordinator deliberately knows nothing about Flutter navigation or a
-/// WebView. The root presentation host attaches a launcher while mounted. All
-/// concurrent challenged requests share one future, and a short cooldown
-/// prevents a verified or explicitly cancelled attempt from creating a route
-/// loop. An unavailable host never consumes that cooldown.
+/// WebView. Concurrent requests in the same scope share one future. Other
+/// scopes wait for the browser to retire and obtain their own verification.
 final class WafChallengeRecoveryCoordinator {
   WafChallengeRecoveryCoordinator({
     Duration retryCooldown = const Duration(seconds: 10),
@@ -55,8 +73,13 @@ final class WafChallengeRecoveryCoordinator {
   final DateTime Function() _now;
 
   WafChallengeRecoveryLauncher? _launcher;
-  Future<WafChallengeRecoveryResult>? _inFlight;
-  DateTime? _lastSuppressedAt;
+  ({
+    _RecoveryScope? scope,
+    Future<WafChallengeRecoveryResult> future,
+    bool Function()? isCancelled,
+  })?
+  _inFlight;
+  final _lastSuppressedAt = <_RecoveryScope?, DateTime>{};
 
   WafChallengeRecoveryDetach attachLauncher(
     WafChallengeRecoveryLauncher launcher,
@@ -72,12 +95,27 @@ final class WafChallengeRecoveryCoordinator {
   Future<WafChallengeRecoveryResult> recover(
     WafChallengeRecoveryRequest request,
   ) {
+    if (request.isCancelled?.call() == true) {
+      return Future.value(WafChallengeRecoveryResult.unavailable);
+    }
+    final target = request.readTarget;
+    final scope = target == null
+        ? null
+        : (
+            uri: target.uri,
+            accountId: target.accountId,
+            userAgent: request.userAgent,
+          );
     final inFlight = _inFlight;
     if (inFlight != null) {
-      return inFlight;
+      if (inFlight.scope == scope &&
+          (scope == null || inFlight.isCancelled?.call() != true)) {
+        return inFlight.future;
+      }
+      return inFlight.future.then((_) => recover(request));
     }
     final launcher = _launcher;
-    if (launcher == null || _isCoolingDown()) {
+    if (launcher == null || _isCoolingDown(scope)) {
       return Future<WafChallengeRecoveryResult>.value(
         launcher == null
             ? WafChallengeRecoveryResult.unavailable
@@ -88,25 +126,35 @@ final class WafChallengeRecoveryCoordinator {
     late final Future<WafChallengeRecoveryResult> future;
     future = _launchSafely(launcher, request)
         .then((result) {
+          // The account-bound read may expire while the browser is retiring.
+          if (scope != null && request.isCancelled?.call() == true) {
+            return WafChallengeRecoveryResult.unavailable;
+          }
           if (result == WafChallengeRecoveryResult.verified ||
               result == WafChallengeRecoveryResult.cancelled) {
-            _lastSuppressedAt = _now();
+            _lastSuppressedAt[scope] = _now();
           }
           return result;
         })
         .whenComplete(() {
-          if (identical(_inFlight, future)) {
+          if (identical(_inFlight?.future, future)) {
             _inFlight = null;
           }
         });
-    _inFlight = future;
+    _inFlight = (
+      scope: scope,
+      future: future,
+      isCancelled: request.isCancelled,
+    );
     return future;
   }
 
-  bool _isCoolingDown() {
-    final lastSuppressedAt = _lastSuppressedAt;
-    return lastSuppressedAt != null &&
-        _now().difference(lastSuppressedAt) < _retryCooldown;
+  bool _isCoolingDown(_RecoveryScope? scope) {
+    final now = _now();
+    _lastSuppressedAt.removeWhere(
+      (_, time) => now.difference(time) >= _retryCooldown,
+    );
+    return _lastSuppressedAt.containsKey(scope);
   }
 
   Future<WafChallengeRecoveryResult> _launchSafely(

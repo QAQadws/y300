@@ -399,18 +399,26 @@ Authentication remains rooted in the Cookie store. Memory store
 implementations are suitable for tests and short-lived tools only, not
 production persistence.
 
-The core treats HTTP 405 from a managed forum origin as the sole WAF evidence,
-coordinates single-flight recovery, enforces cooldown, and permits at most one
-replay after verified recovery. Response bodies are never inspected for WAF
-signatures. It never mounts a WebView. Flutter applications should implement
-`ForumWafRecoveryDelegate` in an optional host integration that owns the
-WebView and application lifecycle, then pass it to `DioForumClientNetwork`.
+The core recognizes HTTP 405 and the supported exact rate-limit header from a
+managed forum origin as possible WAF challenges. Explicit access-denied headers
+take precedence over the status. Recovery is single-flight, enforces cooldown,
+and permits at most one replay after verification. Response bodies are never
+inspected for WAF signatures. The core never mounts a WebView. Flutter
+applications can implement `ForumWafRecoveryDelegate` in a Host integration
+that owns the WebView and application lifecycle, then pass it to
+`DioForumClientNetwork`.
 The package intentionally does not depend on Flutter or a WebView plugin.
 
 Y300 uses the same package through Host Adapters backed by its process-wide
 `YamiboHttpGateway`, Cookie/session/formhash stores, WAF coordinator, and
 document/snapshot cache. Reads, commands, and resources therefore share one
 authenticated transport path.
+
+The daily sign-in status request supplies optional `ForumWafReadVerification`
+evidence to its Host. For this recovery, Y300 allows the background browser to
+open the canonical read-only status URL and verifies a fresh native response for
+the expected account using the daily sign-in parser. The generic home-page
+probe cannot satisfy this request. The sign-in command does not opt into recovery.
 
 ## Protected image resources
 

@@ -239,6 +239,7 @@ final class Y300ForumClientNetworkAdapter
             cancelToken: cancelToken,
             followRedirects: request.followRedirects,
             allowWafReplay: request.allowWafReplay,
+            wafReadVerification: request.wafReadVerification,
           ),
         ),
         forum.ForumResponseType.json => _mapResult(

@@ -30,12 +30,14 @@ void main() {
         ['denied by http_auto_ratelimit_extra'],
         ['denied by http_auto_ratelimit', 'denied by Referer ACL'],
       ]) {
-        final decision = ForumWafResponsePolicy.classify(
-          statusCode: 200,
-          headers: {'x-tengine-error': values},
-        );
-        expect(decision, ForumWafResponseDecision.accessDenied);
-        expect(decision.evidence, isNull);
+        for (final statusCode in [200, 405]) {
+          final decision = ForumWafResponsePolicy.classify(
+            statusCode: statusCode,
+            headers: {'x-tengine-error': values},
+          );
+          expect(decision, ForumWafResponseDecision.accessDenied);
+          expect(decision.evidence, isNull);
+        }
       }
     });
 

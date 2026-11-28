@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'forum_response.dart';
+
 /// Values describing forum request method.
 enum ForumRequestMethod {
   /// Get.
@@ -114,6 +116,7 @@ final class ForumRequest {
     this.responseType = ForumResponseType.text,
     this.followRedirects = true,
     this.allowWafReplay = true,
+    this.wafReadVerification,
     this.cancellation,
   });
 
@@ -143,6 +146,27 @@ final class ForumRequest {
   /// Commands whose GET can change server state must disable this.
   final bool allowWafReplay;
 
+  /// Optional Host verification for an explicitly supported read-only GET.
+  ///
+  /// A Host that supports endpoint-specific recovery must validate the URL
+  /// before opening a browser and apply this check to a fresh native response.
+  final ForumWafReadVerification? wafReadVerification;
+
   /// Cancellation.
   final ForumRequestCancellation? cancellation;
+}
+
+/// Source evidence needed to confirm recovery of an account-bound read.
+final class ForumWafReadVerification {
+  /// Defines a read and the account whose response may clear its recovery.
+  const ForumWafReadVerification({
+    required this.accountId,
+    required this.accepts,
+  });
+
+  /// Only recovery requests for the same account may share this proof.
+  final String accountId;
+
+  /// Checks that a native response is a valid result for the original read.
+  final bool Function(ForumResponse<String>) accepts;
 }

@@ -38,7 +38,6 @@ abstract final class ForumWafResponsePolicy {
     required int? statusCode,
     Map<String, List<String>> headers = const {},
   }) {
-    if (statusCode == 405) return ForumWafResponseDecision.httpStatus405;
     var rateLimited = false;
     for (final entry in headers.entries) {
       if (entry.key.toLowerCase() != 'x-tengine-error') continue;
@@ -53,6 +52,7 @@ abstract final class ForumWafResponsePolicy {
         }
       }
     }
+    if (statusCode == 405) return ForumWafResponseDecision.httpStatus405;
     return rateLimited
         ? ForumWafResponseDecision.httpAutoRatelimit
         : ForumWafResponseDecision.none;
