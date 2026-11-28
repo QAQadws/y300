@@ -18,7 +18,8 @@ final wafChallengeBackgroundBuilderProvider =
     Provider<WafChallengeBackgroundBuilder>((ref) {
       return ({required request, required onCompleted}) {
         return WafChallengeBackgroundWebView(
-          initialUri: _safeVerificationUri,
+          initialUri: request.readTarget?.uri ?? _safeVerificationUri,
+          endpointProbe: request.readTarget?.probe,
           userAgent: request.userAgent,
           onCompleted: onCompleted,
         );

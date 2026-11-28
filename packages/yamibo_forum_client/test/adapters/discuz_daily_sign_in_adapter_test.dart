@@ -79,6 +79,7 @@ void main() {
     expect(network.requests.single.method, ForumRequestMethod.get);
     expect(network.requests.single.followRedirects, isFalse);
     expect(network.requests.single.headers['User-Agent'], 'test-agent');
+    expect(network.requests.single.wafReadVerification?.accountId, '42');
   });
 
   test('signed preparation sends no command GET', () async {
@@ -123,6 +124,7 @@ void main() {
       expect(submission.uri.queryParameters['sign'], 'fixtureToken0001');
       expect(submission.followRedirects, isFalse);
       expect(submission.allowWafReplay, isFalse);
+      expect(submission.wafReadVerification, isNull);
       expect(submission.context.silent, isTrue);
       expect(submission.headers['Referer'], pageUri.toString());
       expect(

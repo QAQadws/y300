@@ -15,6 +15,35 @@ import 'package:y300/features/forum/presentation/webview/waf_challenge_recovery_
 import '../../../test_support/localized_test_app.dart';
 
 void main() {
+  test(
+    'default recovery browser uses the endpoint supplied with read proof',
+    () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final builder = container.read(wafChallengeBackgroundBuilderProvider);
+      final uri = Uri.parse(
+        'https://bbs.yamibo.com/plugin.php?id=zqlj_sign&mobile=2',
+      );
+      Future<WafChallengeClearance> probe() async =>
+          WafChallengeClearance.challenged;
+      final widget = builder(
+        request: WafChallengeRecoveryRequest(
+          triggeringUri: uri,
+          method: 'GET',
+          evidence: WafChallengeEvidence.httpStatus405,
+          readTarget: WafChallengeReadTarget(
+            uri: uri,
+            accountId: '42',
+            probe: probe,
+          ),
+        ),
+        onCompleted: (_) {},
+      ) as WafChallengeBackgroundWebView;
+      expect(widget.initialUri, uri);
+      expect(widget.endpointProbe, same(probe));
+    },
+  );
+
   test('background browser uses non-interactive texture composition', () {
     final settings = buildWafChallengeBackgroundWebViewSettings(
       userAgent: 'test-agent',

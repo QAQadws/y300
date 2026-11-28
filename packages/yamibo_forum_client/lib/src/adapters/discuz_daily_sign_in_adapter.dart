@@ -326,6 +326,10 @@ final class DiscuzDailySignInAdapter {
               .resolve(ForumRequestProfileKind.mobileHtml)
               .headers,
           followRedirects: false,
+          wafReadVerification: ForumWafReadVerification(
+            accountId: userId,
+            accepts: (response) => _acceptsRecoveryRead(response, userId),
+          ),
           cancellation: cancellation,
         ),
       );
@@ -365,12 +369,7 @@ final class DiscuzDailySignInAdapter {
       );
     }
     try {
-      final page = parser.parseDocument(
-        DiscuzHtmlDocument.forResponse(response).document,
-        requestedUri: _pageUri,
-        sourceUri: response.uri,
-        expectedUserId: userId,
-      );
+      final page = _parsePage(response, userId);
       return DataReadSuccess(
         data: page,
         capabilities: ForumDailySignInReadCapabilities(
@@ -402,6 +401,26 @@ final class DiscuzDailySignInAdapter {
       );
     }
   }
+
+  bool _acceptsRecoveryRead(ForumResponse<String> response, String userId) {
+    if (response.statusCode != 200) return false;
+    try {
+      _parsePage(response, userId);
+      return true;
+    } on DiscuzDailySignInParseFailure {
+      return false;
+    }
+  }
+
+  DiscuzDailySignInPage _parsePage(
+    ForumResponse<Object?> response,
+    String userId,
+  ) => parser.parseDocument(
+    DiscuzHtmlDocument.forResponse(response).document,
+    requestedUri: _pageUri,
+    sourceUri: response.uri,
+    expectedUserId: userId,
+  );
 
   DataCommandFailure _notSentFailure(
     DataReadFailure<

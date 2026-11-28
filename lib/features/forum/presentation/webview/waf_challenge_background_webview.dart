@@ -15,12 +15,14 @@ class WafChallengeBackgroundWebView extends ConsumerStatefulWidget {
     super.key,
     required this.initialUri,
     required this.onCompleted,
+    this.endpointProbe,
     this.userAgent = BrowserUserAgents.mobile,
     this.timeout = const Duration(seconds: 20),
     this.settleDelay = const Duration(milliseconds: 450),
   });
 
   final Uri initialUri;
+  final Future<WafChallengeClearance> Function()? endpointProbe;
   final String userAgent;
   final ValueChanged<WafChallengeRecoveryResult> onCompleted;
   final Duration timeout;
@@ -168,6 +170,7 @@ class _WafChallengeBackgroundWebViewState
           .verify(
             uri: widget.initialUri,
             userAgent: _effectiveUserAgent,
+            endpointProbe: widget.endpointProbe,
             isCurrent: () =>
                 mounted &&
                 !_didComplete &&

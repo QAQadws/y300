@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
@@ -97,9 +99,7 @@ class _MorePageState extends ConsumerState<MorePage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () => ref
-            .read(currentAccountSummaryControllerProvider.notifier)
-            .refresh(),
+        onRefresh: _handlePullToRefresh,
         child: ListView(
           key: const Key('more-page-list'),
           physics: const AlwaysScrollableScrollPhysics(),
@@ -258,6 +258,7 @@ class _MorePageState extends ConsumerState<MorePage> {
     final owner = ref.read(verifiedSessionOwnerProvider);
     if (owner == null) return;
     setState(() => _openingMyContent = true);
+    var shouldRefreshAccount = false;
     try {
       await openProfileNativeAction(
         context: context,
@@ -268,9 +269,14 @@ class _MorePageState extends ConsumerState<MorePage> {
         isCurrentOwner: () =>
             mounted && ref.read(verifiedSessionOwnerProvider) == owner,
       );
-      await _refreshAccountAfterVisit(owner);
+      shouldRefreshAccount = true;
     } finally {
       if (mounted) setState(() => _openingMyContent = false);
+    }
+    if (shouldRefreshAccount) {
+      // Refresh summary in the background so returning to More never locks
+      // account entries behind a slow or stalled network request.
+      unawaited(_refreshAccountAfterVisit(owner));
     }
   }
 
@@ -283,6 +289,7 @@ class _MorePageState extends ConsumerState<MorePage> {
     final owner = ref.read(verifiedSessionOwnerProvider);
     if (owner == null) return;
     setState(() => _openingMyCredits = true);
+    var shouldRefreshAccount = false;
     try {
       await Navigator.of(context).push<Object?>(
         ref.read(forumWebViewRouteFactoryProvider)(
@@ -298,9 +305,12 @@ class _MorePageState extends ConsumerState<MorePage> {
           ),
         ),
       );
-      await _refreshAccountAfterVisit(owner);
+      shouldRefreshAccount = true;
     } finally {
       if (mounted) setState(() => _openingMyCredits = false);
+    }
+    if (shouldRefreshAccount) {
+      unawaited(_refreshAccountAfterVisit(owner));
     }
   }
 
@@ -334,6 +344,19 @@ class _MorePageState extends ConsumerState<MorePage> {
     }
   }
 
+  Future<void> _handlePullToRefresh() async {
+    final auth = ref.read(authSessionControllerProvider);
+    final session = auth.asData?.value;
+    final owner = ref.read(verifiedSessionOwnerProvider);
+    if (owner == null &&
+        !auth.isLoading &&
+        (auth.hasError || session?.verificationInconclusive == true)) {
+      await ref.read(authSessionControllerProvider.notifier).refresh();
+      if (!mounted) return;
+    }
+    await ref.read(currentAccountSummaryControllerProvider.notifier).refresh();
+  }
+
   Future<void> _refreshAccountAfterVisit(VerifiedSessionOwner? owner) async {
     // A different session already starts its own initial read. Do not refresh
     // that new account on behalf of the route opened by the previous owner.
@@ -342,7 +365,14 @@ class _MorePageState extends ConsumerState<MorePage> {
         ref.read(verifiedSessionOwnerProvider) != owner) {
       return;
     }
-    await ref.read(currentAccountSummaryControllerProvider.notifier).refresh();
+    try {
+      await ref
+          .read(currentAccountSummaryControllerProvider.notifier)
+          .refresh();
+    } on Object {
+      // Post-visit summary refresh is best-effort and must not surface an
+      // unhandled async error or block More navigation.
+    }
   }
 
   Future<void> _openUnusedImagesPage(
@@ -379,6 +409,7 @@ class _MorePageState extends ConsumerState<MorePage> {
       return;
     }
     setState(() => _openingMyProfile = true);
+    VerifiedSessionOwner? visitedOwner;
     try {
       var session = ref.read(authSessionControllerProvider).asData?.value;
       if (session?.isLoggedIn != true) {
@@ -395,10 +426,11 @@ class _MorePageState extends ConsumerState<MorePage> {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: (_) => const MyProfilePage()),
       );
-      await _refreshAccountAfterVisit(owner);
+      visitedOwner = owner;
     } finally {
       if (mounted) setState(() => _openingMyProfile = false);
     }
+    unawaited(_refreshAccountAfterVisit(visitedOwner));
   }
 
   Future<void> _confirmAndLogout(BuildContext context, WidgetRef ref) async {
@@ -471,9 +503,8 @@ class _MorePageState extends ConsumerState<MorePage> {
       final message = l10n.moreLogoutFailed(
         LocalizedErrorSummary.resolve(l10n, failure),
       );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _confirmingLogout = false);
     }

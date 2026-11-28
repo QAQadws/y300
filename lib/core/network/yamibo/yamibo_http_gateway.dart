@@ -5,8 +5,10 @@ import 'package:logger/logger.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client.dart'
     show
         ForumResourceMetadataPolicy,
+        ForumResponse,
         ForumWafResponseDecision,
-        ForumWafHttpClientAdapter;
+        ForumWafHttpClientAdapter,
+        ForumWafReadVerification;
 import 'package:y300/core/config/app_config.dart';
 import 'package:y300/core/network/api_result.dart';
 import 'package:y300/core/network/browser_user_agents.dart';
@@ -71,6 +73,7 @@ class YamiboHttpGateway {
     bool? followRedirects,
     ValidateStatus? validateStatus,
     bool allowWafReplay = true,
+    ForumWafReadVerification? wafReadVerification,
   }) async {
     return _request<String>(
       method: 'GET',
@@ -82,6 +85,7 @@ class YamiboHttpGateway {
       followRedirects: followRedirects,
       validateStatus: validateStatus,
       allowWafReplay: allowWafReplay,
+      wafReadVerification: wafReadVerification,
       normalizeBody: (data) => data?.toString() ?? '',
     );
   }
@@ -390,26 +394,35 @@ class YamiboHttpGateway {
     Uri uri, {
     required String userAgent,
     CancelToken? cancelToken,
+    Map<String, String>? readHeaders,
+    ForumWafReadVerification? readVerification,
   }) async {
-    if (!_isSameSite(uri)) {
+    if (!_isSameSite(uri) ||
+        (readVerification != null && !_isSafeSignInRead(uri, 'GET'))) {
       return WafChallengeClearance.inconclusive;
     }
 
-    final headers = <String, String>{
-      'User-Agent': userAgent.trim().isEmpty ? _defaultUserAgent : userAgent,
-      'Accept':
-          'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-      'Cache-Control': 'no-cache',
-      'Pragma': 'no-cache',
-      'Referer': _siteUri
-          .replace(
-            path: '/',
-            queryParameters: const <String, String>{},
-            fragment: '',
-          )
-          .toString(),
-    };
+    final headers = readVerification != null
+        ? <String, String>{...?readHeaders}
+        : <String, String>{
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+            'Referer': _siteUri
+                .replace(
+                  path: '/',
+                  queryParameters: const <String, String>{},
+                  fragment: '',
+                )
+                .toString(),
+          };
+    if (!_hasHeader(headers, 'user-agent')) {
+      headers['User-Agent'] = userAgent.trim().isEmpty
+          ? _defaultUserAgent
+          : userAgent;
+    }
+    headers.removeWhere((name, _) => name.toLowerCase() == 'cookie');
     final cookieHeader = await _cookieStore.readCookieHeader(uri);
     if (cookieHeader != null && cookieHeader.isNotEmpty) {
       headers['Cookie'] = cookieHeader;
@@ -422,7 +435,7 @@ class YamiboHttpGateway {
           method: 'GET',
           headers: headers,
           responseType: ResponseType.plain,
-          followRedirects: true,
+          followRedirects: readVerification == null,
           // A 405 is evidence, not a Dio transport exception, so the probe
           // must inspect every HTTP status itself.
           validateStatus: (status) => status != null,
@@ -443,6 +456,23 @@ class YamiboHttpGateway {
         return WafChallengeClearance.inconclusive;
       }
       final statusCode = response.statusCode;
+      if (readVerification != null) {
+        final body = response.data;
+        if (statusCode == 200 &&
+            response.realUri == uri &&
+            body is String &&
+            readVerification.accepts(
+              ForumResponse(
+                uri: response.realUri,
+                statusCode: statusCode,
+                headers: response.headers.map,
+                body: body,
+              ),
+            )) {
+          return WafChallengeClearance.cleared;
+        }
+        return WafChallengeClearance.inconclusive;
+      }
       if (statusCode != null && statusCode >= 200 && statusCode < 400) {
         return WafChallengeClearance.cleared;
       }
@@ -618,6 +648,7 @@ class YamiboHttpGateway {
     ValidateStatus? validateStatus,
     ProgressCallback? onSendProgress,
     bool allowWafReplay = true,
+    ForumWafReadVerification? wafReadVerification,
     int attempt = 0,
   }) async {
     final startedAt = DateTime.now();
@@ -669,8 +700,14 @@ class YamiboHttpGateway {
                 method: response.requestOptions.method,
                 evidence: challengeEvidence,
                 userAgent: effectiveUserAgent,
+                headers: headers,
+                readVerification: wafReadVerification,
+                cancelToken: cancelToken,
               )
             : null;
+        if (cancelToken?.cancelError case final cancellation?) {
+          return ApiFailure(_mapDioError(cancellation));
+        }
         final recovered = recovery == WafChallengeRecoveryResult.verified;
         _requestLogger.logSecurityChallenge(
           context: context,
@@ -752,8 +789,14 @@ class YamiboHttpGateway {
                 method: error.requestOptions.method,
                 evidence: challengeEvidence,
                 userAgent: effectiveUserAgent,
+                headers: headers,
+                readVerification: wafReadVerification,
+                cancelToken: cancelToken,
               )
             : null;
+        if (cancelToken?.cancelError case final cancellation?) {
+          return ApiFailure(_mapDioError(cancellation));
+        }
         final recovered = recovery == WafChallengeRecoveryResult.verified;
         _requestLogger.logSecurityChallenge(
           context: context,
@@ -843,19 +886,57 @@ class YamiboHttpGateway {
     required String method,
     required WafChallengeEvidence evidence,
     required String? userAgent,
+    Map<String, String>? headers,
+    ForumWafReadVerification? readVerification,
+    CancelToken? cancelToken,
   }) async {
     final coordinator = _wafChallengeRecoveryCoordinator;
     if (coordinator == null) {
       return WafChallengeRecoveryResult.unavailable;
+    }
+    final effectiveUserAgent = userAgent ?? _defaultUserAgent;
+    WafChallengeReadTarget? readTarget;
+    if (readVerification != null) {
+      if (!_isSafeSignInRead(uri, method)) {
+        return WafChallengeRecoveryResult.unavailable;
+      }
+      readTarget = WafChallengeReadTarget(
+        uri: uri,
+        accountId: readVerification.accountId,
+        probe: () => probeWafChallengeClearance(
+          uri,
+          userAgent: effectiveUserAgent,
+          readHeaders: headers,
+          readVerification: readVerification,
+        ),
+      );
     }
     return coordinator.recover(
       WafChallengeRecoveryRequest(
         triggeringUri: uri,
         method: method,
         evidence: evidence,
-        userAgent: userAgent ?? _defaultUserAgent,
+        userAgent: effectiveUserAgent,
+        readTarget: readTarget,
+        isCancelled: cancelToken == null ? null : () => cancelToken.isCancelled,
       ),
     );
+  }
+
+  bool _isSafeSignInRead(Uri uri, String method) {
+    if (method != 'GET' ||
+        !_isSameSite(uri) ||
+        uri.origin != _siteUri.origin ||
+        uri.userInfo.isNotEmpty ||
+        uri.path != '/plugin.php' ||
+        uri.hasFragment) {
+      return false;
+    }
+    // Some Discuz GET links mutate state. Only the exact status page is safe.
+    final query = uri.queryParametersAll;
+    return query.length == 2 &&
+        query['id']?.singleOrNull == 'zqlj_sign' &&
+        query['mobile']?.singleOrNull == '2';
   }
 
   ApiError _securityChallengeError({
