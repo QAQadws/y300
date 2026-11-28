@@ -4677,6 +4677,30 @@ abstract class AppLocalizations {
   /// **'清理'**
   String get moreStorageClear;
 
+  /// No description provided for @moreStorageCacheSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'缓存管理'**
+  String get moreStorageCacheSectionTitle;
+
+  /// No description provided for @moreStorageClearableCacheLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'可清理缓存'**
+  String get moreStorageClearableCacheLabel;
+
+  /// No description provided for @moreStorageMaximumCacheLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'最大缓存'**
+  String get moreStorageMaximumCacheLabel;
+
+  /// No description provided for @moreStorageDebugSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'调试诊断'**
+  String get moreStorageDebugSectionTitle;
+
   /// No description provided for @moreStorageCacheDescription.
   ///
   /// In zh, this message translates to:
@@ -9447,6 +9471,175 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'收藏成功，但未能加入解析队列，可在收藏页手动解析'**
   String get threadFavoriteParseQueueFailed;
+
+  /// No description provided for @backupSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地备份与恢复'**
+  String get backupSectionTitle;
+
+  /// No description provided for @backupSectionDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出或恢复书架、阅读进度、书签、浏览记录与外观/阅读偏好；不包含可再生缓存、草稿与登录凭据。'**
+  String get backupSectionDescription;
+
+  /// No description provided for @backupExportAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'导出备份'**
+  String get backupExportAction;
+
+  /// No description provided for @backupImportAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入恢复'**
+  String get backupImportAction;
+
+  /// No description provided for @backupExportInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导出备份…'**
+  String get backupExportInProgress;
+
+  /// No description provided for @backupInspectInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在校验备份文件…'**
+  String get backupInspectInProgress;
+
+  /// No description provided for @backupRestoreInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在恢复本地数据…'**
+  String get backupRestoreInProgress;
+
+  /// No description provided for @backupExportSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份已导出：{fileName}'**
+  String backupExportSuccess(String fileName);
+
+  /// No description provided for @backupRestoreConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认恢复本地备份'**
+  String get backupRestoreConfirmTitle;
+
+  /// No description provided for @backupRestoreConfirmMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复将覆盖当前设备的书架、阅读进度、书签、浏览记录以及外观/阅读偏好，但不会影响登录状态与本地缓存。'**
+  String get backupRestoreConfirmMessage;
+
+  /// No description provided for @backupRestoreConfirmButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认恢复'**
+  String get backupRestoreConfirmButton;
+
+  /// No description provided for @backupPreviewFileName.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件：{fileName}'**
+  String backupPreviewFileName(String fileName);
+
+  /// No description provided for @backupPreviewExportedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份时间：{time}'**
+  String backupPreviewExportedAt(String time);
+
+  /// No description provided for @backupPreviewAppVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源版本：{version}'**
+  String backupPreviewAppVersion(String version);
+
+  /// No description provided for @backupPreviewSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'漫画 {comics} · 小说 {novels} · 收藏 {favorites} · 书签 {bookmarks} · 记录 {history} · 偏好 {preferences}'**
+  String backupPreviewSummary(
+    int comics,
+    int novels,
+    int favorites,
+    int bookmarks,
+    int history,
+    int preferences,
+  );
+
+  /// No description provided for @backupRestoreSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地备份已恢复，相关页面与设置已同步更新'**
+  String get backupRestoreSuccess;
+
+  /// No description provided for @backupErrorFileTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份文件过大，无法读取'**
+  String get backupErrorFileTooLarge;
+
+  /// No description provided for @backupErrorInvalidArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取备份文件，请确认文件完整有效'**
+  String get backupErrorInvalidArchive;
+
+  /// No description provided for @backupErrorUnsupportedFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选文件不是 Y300 本地备份包'**
+  String get backupErrorUnsupportedFormat;
+
+  /// No description provided for @backupErrorUnsupportedVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'该备份由更新版本创建，请先更新应用后再恢复'**
+  String get backupErrorUnsupportedVersion;
+
+  /// No description provided for @backupErrorChecksumMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份文件校验失败，内容可能已损坏或被修改'**
+  String get backupErrorChecksumMismatch;
+
+  /// No description provided for @backupErrorCorruptedPayload.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份数据结构异常，无法恢复'**
+  String get backupErrorCorruptedPayload;
+
+  /// No description provided for @backupErrorIntegrityViolation.
+  ///
+  /// In zh, this message translates to:
+  /// **'备份数据关联校验未通过，已保留当前本地数据'**
+  String get backupErrorIntegrityViolation;
+
+  /// No description provided for @backupErrorStorageIo.
+  ///
+  /// In zh, this message translates to:
+  /// **'读写备份文件失败，请检查存储空间与权限后重试'**
+  String get backupErrorStorageIo;
+
+  /// No description provided for @backupErrorRestoreRolledBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复未完成，已自动回滚并保留当前本地数据'**
+  String get backupErrorRestoreRolledBack;
+
+  /// No description provided for @backupErrorRestoreRollbackFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复失败且回滚未完全成功，建议重启应用并检查本地数据'**
+  String get backupErrorRestoreRollbackFailed;
+
+  /// No description provided for @backupErrorBackgroundTasksBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前有下载或同步任务正在进行，请等待完成后再恢复备份'**
+  String get backupErrorBackgroundTasksBusy;
 }
 
 class _AppLocalizationsDelegate

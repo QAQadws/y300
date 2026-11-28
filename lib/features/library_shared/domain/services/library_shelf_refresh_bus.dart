@@ -12,6 +12,7 @@ enum LibraryMutationSource {
   duplicateMerge,
   readingStateBatch,
   bulkDownload,
+  localBackupRestore,
 }
 
 class LibraryShelfRefreshSignal {

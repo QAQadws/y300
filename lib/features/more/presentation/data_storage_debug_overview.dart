@@ -23,19 +23,29 @@ class _StorageUsageOverview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ExpansionTile(
       key: const Key('data-storage-usage-overview'),
       initiallyExpanded: false,
       tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(top: 4),
+      shape: const Border(),
+      collapsedShape: const Border(),
+      visualDensity: VisualDensity.compact,
       title: Text(
         l10n.moreStorageUsageOverview,
-        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+        style: theme.textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
       ),
       subtitle: Text(
         l10n.moreStorageUsageTotal(formatDataStorageBytes(report.totalBytes)),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
       children: [
-        const SizedBox(height: 4),
         for (final section in report.sections) ...[
           _StorageUsageSectionTile(section: section, l10n: l10n),
           const SizedBox(height: 8),
@@ -63,14 +73,16 @@ class _StorageUsageSectionTile extends StatelessWidget {
             Expanded(
               child: Text(
                 MoreTextResolver.storageLabel(l10n, section.labelRef),
-                style: textTheme.titleMedium?.copyWith(
+                style: textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
             Text(
               formatDataStorageBytes(section.bytes),
-              style: textTheme.bodyMedium,
+              style: textTheme.bodySmall?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ],
         ),
@@ -93,7 +105,9 @@ class _StorageUsageSectionTile extends StatelessWidget {
                   ),
                   Text(
                     formatDataStorageBytes(category.bytes),
-                    style: textTheme.bodySmall,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
               ),
@@ -112,7 +126,9 @@ class _StorageUsageSectionTile extends StatelessWidget {
                   ),
                   Text(
                     slice.bytes > 0 ? formatDataStorageBytes(slice.bytes) : '',
-                    style: textTheme.bodySmall,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
               ),

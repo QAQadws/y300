@@ -524,6 +524,10 @@ class UnifiedShelfController {
         _adapterRefreshInProgress) {
       return;
     }
+    if (signal.source == LibraryMutationSource.localBackupRestore) {
+      // Reload display mode, column count, sort, and filters from restored prefs.
+      _viewPreferencesLoaded = false;
+    }
     _requestBackgroundReload();
   }
 

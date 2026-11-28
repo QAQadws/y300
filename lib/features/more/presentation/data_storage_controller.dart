@@ -129,21 +129,19 @@ final dataStorageControllerProvider =
     >(DataStorageController.new);
 
 class DataStorageController extends AsyncNotifier<DataStorageViewState> {
-  late final DataStorageSettingsRepository _repository;
-  late final CacheMaintenanceService _cacheMaintenanceService;
-  late final CacheDiagnosticExportService _cacheDiagnosticExportService;
-  late final StorageAccountingService _storageAccountingService;
-  late final DownloadStorageService _downloadStorageService;
+  DataStorageSettingsRepository get _repository =>
+      ref.read(dataStorageSettingsRepositoryProvider);
+  CacheMaintenanceService get _cacheMaintenanceService =>
+      ref.read(cacheMaintenanceServiceProvider);
+  CacheDiagnosticExportService get _cacheDiagnosticExportService =>
+      ref.read(cacheDiagnosticExportServiceProvider);
+  StorageAccountingService get _storageAccountingService =>
+      ref.read(storageAccountingServiceProvider);
+  DownloadStorageService get _downloadStorageService =>
+      ref.read(downloadStorageServiceProvider);
 
   @override
   Future<DataStorageViewState> build() async {
-    _repository = ref.read(dataStorageSettingsRepositoryProvider);
-    _cacheMaintenanceService = ref.read(cacheMaintenanceServiceProvider);
-    _cacheDiagnosticExportService = ref.read(
-      cacheDiagnosticExportServiceProvider,
-    );
-    _storageAccountingService = ref.read(storageAccountingServiceProvider);
-    _downloadStorageService = ref.read(downloadStorageServiceProvider);
     final base = await _loadStorageState();
     final usageReport = await _loadDiagnosticUsageReport();
     final capacityReport = await _cacheMaintenanceService.loadCapacityReport();
@@ -157,6 +155,28 @@ class DataStorageController extends AsyncNotifier<DataStorageViewState> {
       defaultStoragePath: base.defaultStoragePath,
       customStoragePath: base.customStoragePath,
       isUpdating: false,
+    );
+  }
+
+  /// Refreshes storage settings and usage in place after a local backup restore
+  /// without replacing the sheet with a loading placeholder.
+  Future<void> refreshAfterRestore() async {
+    final current = state.value;
+    if (current == null || current.isUpdating) {
+      return;
+    }
+    final usageReport = await _loadDiagnosticUsageReport();
+    final capacityReport = await _cacheMaintenanceService.loadCapacityReport();
+    final maxBytes = await _repository.getCacheMaxBytes();
+    if (!ref.mounted) {
+      return;
+    }
+    state = AsyncData(
+      current.copyWith(
+        clearableCacheBytes: capacityReport.clearableBytes,
+        usageReport: usageReport,
+        cacheMaxBytes: maxBytes,
+      ),
     );
   }
 

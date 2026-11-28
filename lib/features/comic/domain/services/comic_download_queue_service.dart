@@ -368,6 +368,9 @@ final class ComicDownloadQueueService implements ComicDownloadQueue {
     }
   }
 
+  /// Reloads the in-memory snapshot from the persisted queue table.
+  Future<void> refreshSnapshot() => _refreshSnapshot();
+
   Future<void> _refreshSnapshot() async {
     final entries = await _queueRepository.loadVisibleEntries();
     if (!_disposed) {

@@ -1187,6 +1187,10 @@
   },
   "moreStorageClearCache": "清理缓存",
   "moreStorageClear": "清理",
+  "moreStorageCacheSectionTitle": "缓存管理",
+  "moreStorageClearableCacheLabel": "可清理缓存",
+  "moreStorageMaximumCacheLabel": "最大缓存",
+  "moreStorageDebugSectionTitle": "调试诊断",
   "moreStorageCacheDescription": "清理 HTML、解析快照与常规图片缓存；长期缓存、封面、离线内容和用户数据会保留。",
   "moreStorageLocation": "存储位置",
   "moreStorageDefaultLocation": "默认位置",
@@ -2247,5 +2251,82 @@
     "placeholders": {"enqueued": {"type": "int"}, "existing": {"type": "int"}, "failed": {"type": "int"}}
   },
   "threadFavoriteParseQueued": "收藏成功，已加入解析队列",
-  "threadFavoriteParseQueueFailed": "收藏成功，但未能加入解析队列，可在收藏页手动解析"
+  "threadFavoriteParseQueueFailed": "收藏成功，但未能加入解析队列，可在收藏页手动解析",
+  "backupSectionTitle": "本地备份与恢复",
+  "backupSectionDescription": "导出或恢复书架、阅读进度、书签、浏览记录与外观/阅读偏好；不包含可再生缓存、草稿与登录凭据。",
+  "backupExportAction": "导出备份",
+  "backupImportAction": "导入恢复",
+  "backupExportInProgress": "正在导出备份…",
+  "backupInspectInProgress": "正在校验备份文件…",
+  "backupRestoreInProgress": "正在恢复本地数据…",
+  "backupExportSuccess": "备份已导出：{fileName}",
+  "@backupExportSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "backupRestoreConfirmTitle": "确认恢复本地备份",
+  "backupRestoreConfirmMessage": "恢复将覆盖当前设备的书架、阅读进度、书签、浏览记录以及外观/阅读偏好，但不会影响登录状态与本地缓存。",
+  "backupRestoreConfirmButton": "确认恢复",
+  "backupPreviewFileName": "文件：{fileName}",
+  "@backupPreviewFileName": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPreviewExportedAt": "备份时间：{time}",
+  "@backupPreviewExportedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPreviewAppVersion": "来源版本：{version}",
+  "@backupPreviewAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPreviewSummary": "漫画 {comics} · 小说 {novels} · 收藏 {favorites} · 书签 {bookmarks} · 记录 {history} · 偏好 {preferences}",
+  "@backupPreviewSummary": {
+    "placeholders": {
+      "comics": {
+        "type": "int"
+      },
+      "novels": {
+        "type": "int"
+      },
+      "favorites": {
+        "type": "int"
+      },
+      "bookmarks": {
+        "type": "int"
+      },
+      "history": {
+        "type": "int"
+      },
+      "preferences": {
+        "type": "int"
+      }
+    }
+  },
+  "backupRestoreSuccess": "本地备份已恢复，相关页面与设置已同步更新",
+  "backupErrorFileTooLarge": "备份文件过大，无法读取",
+  "backupErrorInvalidArchive": "无法读取备份文件，请确认文件完整有效",
+  "backupErrorUnsupportedFormat": "所选文件不是 Y300 本地备份包",
+  "backupErrorUnsupportedVersion": "该备份由更新版本创建，请先更新应用后再恢复",
+  "backupErrorChecksumMismatch": "备份文件校验失败，内容可能已损坏或被修改",
+  "backupErrorCorruptedPayload": "备份数据结构异常，无法恢复",
+  "backupErrorIntegrityViolation": "备份数据关联校验未通过，已保留当前本地数据",
+  "backupErrorStorageIo": "读写备份文件失败，请检查存储空间与权限后重试",
+  "backupErrorRestoreRolledBack": "恢复未完成，已自动回滚并保留当前本地数据",
+  "backupErrorRestoreRollbackFailed": "恢复失败且回滚未完全成功，建议重启应用并检查本地数据",
+  "backupErrorBackgroundTasksBusy": "当前有下载或同步任务正在进行，请等待完成后再恢复备份"
 }

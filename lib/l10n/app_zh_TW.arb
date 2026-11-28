@@ -622,6 +622,10 @@
   "moreStorageLoadFailed": "載入資料與儲存設定失敗：{error}",
   "moreStorageClearCache": "清理快取",
   "moreStorageClear": "清理",
+  "moreStorageCacheSectionTitle": "快取管理",
+  "moreStorageClearableCacheLabel": "可清理快取",
+  "moreStorageMaximumCacheLabel": "最大快取",
+  "moreStorageDebugSectionTitle": "偵錯診斷",
   "moreStorageCacheDescription": "清理 HTML、解析快照與一般圖片快取；長期快取、封面、離線內容和使用者資料會保留。",
   "moreStorageLocation": "儲存位置",
   "moreStorageDefaultLocation": "預設位置",
@@ -1866,5 +1870,82 @@
     "placeholders": {"enqueued": {"type": "int"}, "existing": {"type": "int"}, "failed": {"type": "int"}}
   },
   "threadFavoriteParseQueued": "收藏成功，已加入解析佇列",
-  "threadFavoriteParseQueueFailed": "收藏成功，但未能加入解析佇列，可在收藏頁手動解析"
+  "threadFavoriteParseQueueFailed": "收藏成功，但未能加入解析佇列，可在收藏頁手動解析",
+  "backupSectionTitle": "本機備份與還原",
+  "backupSectionDescription": "匯出或還原書架、閱讀進度、書籤、瀏覽紀錄與外觀／閱讀偏好；不包含可再生快取、草稿與登入憑證。",
+  "backupExportAction": "匯出備份",
+  "backupImportAction": "匯入還原",
+  "backupExportInProgress": "正在匯出備份…",
+  "backupInspectInProgress": "正在驗證備份檔案…",
+  "backupRestoreInProgress": "正在還原本機資料…",
+  "backupExportSuccess": "備份已匯出：{fileName}",
+  "@backupExportSuccess": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "backupRestoreConfirmTitle": "確認還原本機備份",
+  "backupRestoreConfirmMessage": "還原將覆蓋目前裝置的書架、閱讀進度、書籤、瀏覽紀錄以及外觀／閱讀偏好，但不會影響登入狀態與本機快取。",
+  "backupRestoreConfirmButton": "確認還原",
+  "backupPreviewFileName": "檔案：{fileName}",
+  "@backupPreviewFileName": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPreviewExportedAt": "備份時間：{time}",
+  "@backupPreviewExportedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPreviewAppVersion": "來源版本：{version}",
+  "@backupPreviewAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPreviewSummary": "漫畫 {comics} · 小說 {novels} · 收藏 {favorites} · 書籤 {bookmarks} · 紀錄 {history} · 偏好 {preferences}",
+  "@backupPreviewSummary": {
+    "placeholders": {
+      "comics": {
+        "type": "int"
+      },
+      "novels": {
+        "type": "int"
+      },
+      "favorites": {
+        "type": "int"
+      },
+      "bookmarks": {
+        "type": "int"
+      },
+      "history": {
+        "type": "int"
+      },
+      "preferences": {
+        "type": "int"
+      }
+    }
+  },
+  "backupRestoreSuccess": "本機備份已還原，相關頁面與設定已同步更新",
+  "backupErrorFileTooLarge": "備份檔案過大，無法讀取",
+  "backupErrorInvalidArchive": "無法讀取備份檔案，請確認檔案完整有效",
+  "backupErrorUnsupportedFormat": "所選檔案不是 Y300 本機備份檔",
+  "backupErrorUnsupportedVersion": "此備份由較新版本建立，請先更新應用程式後再還原",
+  "backupErrorChecksumMismatch": "備份檔案驗證失敗，內容可能已損壞或遭修改",
+  "backupErrorCorruptedPayload": "備份資料結構異常，無法還原",
+  "backupErrorIntegrityViolation": "備份資料關聯驗證未通過，已保留目前本機資料",
+  "backupErrorStorageIo": "讀寫備份檔案失敗，請檢查儲存空間與權限後重試",
+  "backupErrorRestoreRolledBack": "還原未完成，已自動回滾並保留目前本機資料",
+  "backupErrorRestoreRollbackFailed": "還原失敗且回滾未完全成功，建議重啟應用程式並檢查本機資料",
+  "backupErrorBackgroundTasksBusy": "目前有下載或同步任務正在進行，請等待完成後再還原備份"
 }
