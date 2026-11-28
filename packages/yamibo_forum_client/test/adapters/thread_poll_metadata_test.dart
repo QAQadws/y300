@@ -99,7 +99,13 @@ void main() {
       expect(decoded.participantCount, original.participantCount);
       expect(decoded.rulesText, original.rulesText);
       expect(decoded.summary, original.summary);
-      expect(codec.canDecodeVersion(codecVersion: 1, parserVersion: 2), isTrue);
+      expect(
+        codec.canDecodeVersion(
+          codecVersion: codec.codecVersion,
+          parserVersion: codec.parserVersion,
+        ),
+        isTrue,
+      );
     });
   }
 

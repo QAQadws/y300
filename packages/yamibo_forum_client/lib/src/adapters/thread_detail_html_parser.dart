@@ -64,13 +64,10 @@ class ThreadDetailHtmlParser {
     final threadHeader = _parseMobileThreadHeader(document);
     final posts = _parseMobilePosts(document, expectedTid: fallbackTid);
     final tid = _extractTid(document) ?? fallbackTid;
-    final page = _parseCurrentPage(document, fallback: fallbackPage);
-    final lastPage = _parseLastPage(document);
-    final nextPageUrl = _resolve(
-      document.querySelector('.pg a.nxt')?.attributes['href'],
-    );
-    final previousPageUrl = _resolve(
-      document.querySelector('.pg a.prev')?.attributes['href'],
+    final pagination = _parsePagination(
+      document,
+      expectedTid: tid,
+      fallbackPage: fallbackPage,
     );
 
     return ThreadDetailData(
@@ -86,12 +83,13 @@ class ThreadDetailHtmlParser {
       author: posts.isEmpty ? '' : posts.first.author,
       replies: threadHeader.replies,
       views: threadHeader.views,
-      currentPage: page,
+      currentPage: pagination.currentPage,
       perPage: posts.isEmpty ? 20 : posts.length,
       posts: List<ThreadPost>.unmodifiable(posts),
-      lastPage: lastPage,
-      previousPageUrl: previousPageUrl,
-      nextPageUrl: nextPageUrl,
+      lastPage: pagination.lastPage,
+      hasMoreOverride: pagination.hasMore,
+      previousPageUrl: pagination.previousPageUrl,
+      nextPageUrl: pagination.nextPageUrl,
       reverseOrderUrl: _parseReverseOrderUrl(document),
       onlyAuthorUrl: _parseOnlyAuthorUrl(document),
       favoriteUrl: _parseFavoriteUrl(document),
@@ -103,7 +101,9 @@ class ThreadDetailHtmlParser {
           _resolve('/index.php'),
       desktopUrl:
           document.querySelector('link[rel="canonical"]')?.attributes['href'] ??
-          _resolve('/forum.php?mod=viewthread&tid=$tid&page=$page'),
+          _resolve(
+            '/forum.php?mod=viewthread&tid=$tid&page=${pagination.currentPage}',
+          ),
     );
   }
 
@@ -116,13 +116,10 @@ class ThreadDetailHtmlParser {
     final threadHeader = _parseDesktopThreadHeader(document);
     final posts = _parseDesktopPosts(document, expectedTid: fallbackTid);
     final tid = _extractTid(document) ?? fallbackTid;
-    final page = _parseCurrentPage(document, fallback: fallbackPage);
-    final lastPage = _parseLastPage(document);
-    final nextPageUrl = _resolve(
-      document.querySelector('.pg a.nxt')?.attributes['href'],
-    );
-    final previousPageUrl = _resolve(
-      document.querySelector('.pg a.prev')?.attributes['href'],
+    final pagination = _parsePagination(
+      document,
+      expectedTid: tid,
+      fallbackPage: fallbackPage,
     );
 
     return ThreadDetailData(
@@ -138,18 +135,21 @@ class ThreadDetailHtmlParser {
       author: posts.isEmpty ? '' : posts.first.author,
       replies: threadHeader.replies,
       views: threadHeader.views,
-      currentPage: page,
+      currentPage: pagination.currentPage,
       perPage: posts.isEmpty ? 20 : posts.length,
       posts: List<ThreadPost>.unmodifiable(posts),
-      lastPage: lastPage,
-      previousPageUrl: previousPageUrl,
-      nextPageUrl: nextPageUrl,
+      lastPage: pagination.lastPage,
+      hasMoreOverride: pagination.hasMore,
+      previousPageUrl: pagination.previousPageUrl,
+      nextPageUrl: pagination.nextPageUrl,
       reverseOrderUrl: _parseReverseOrderUrl(document),
       onlyAuthorUrl: _parseOnlyAuthorUrl(document),
       favoriteUrl: _parseFavoriteUrl(document),
       shareUrl: _parseShareUrl(document),
       homeUrl: _resolve('/index.php'),
-      desktopUrl: _resolve('/forum.php?mod=viewthread&tid=$tid&page=$page'),
+      desktopUrl: _resolve(
+        '/forum.php?mod=viewthread&tid=$tid&page=${pagination.currentPage}',
+      ),
     );
   }
 
@@ -1529,28 +1529,238 @@ class ThreadDetailHtmlParser {
     return null;
   }
 
-  int _parseCurrentPage(html_dom.Document document, {required int fallback}) {
-    final current = _parseFirstInt(
-      document.querySelector('.pg strong')?.text ?? '',
+  _ThreadPagination _parsePagination(
+    html_dom.Document document, {
+    required String expectedTid,
+    required int fallbackPage,
+  }) {
+    final containers = _findThreadPaginationContainers(document);
+    if (containers.isEmpty) {
+      // Discuz omits `.pg` when a thread (or author-filtered view) fits on one
+      // page; never fall back to estimating pages from total `replies`.
+      final currentPage = fallbackPage > 0 ? fallbackPage : 1;
+      return _ThreadPagination(
+        currentPage: currentPage,
+        lastPage: currentPage == 1 ? 1 : null,
+        previousPageUrl: null,
+        nextPageUrl: null,
+        hasMore: false,
+      );
+    }
+
+    final currentPage = _parseCurrentPage(containers, fallback: fallbackPage);
+    final nextPageUrl = _parseDirectionalPageUrl(
+      containers,
+      selector: 'a.nxt',
+      expectedTid: expectedTid,
+      currentPage: currentPage,
+      isNext: true,
     );
-    return current > 0 ? current : fallback;
+    final previousPageUrl = _parseDirectionalPageUrl(
+      containers,
+      selector: 'a.prev',
+      expectedTid: expectedTid,
+      currentPage: currentPage,
+      isNext: false,
+    );
+    final lastPage = _parseLastPage(
+      containers,
+      expectedTid: expectedTid,
+      currentPage: currentPage,
+      hasNextPage: nextPageUrl != null,
+    );
+    return _ThreadPagination(
+      currentPage: currentPage,
+      lastPage: lastPage,
+      previousPageUrl: previousPageUrl,
+      nextPageUrl: nextPageUrl,
+      hasMore:
+          nextPageUrl != null || (lastPage != null && lastPage > currentPage),
+    );
   }
 
-  int? _parseLastPage(html_dom.Document document) {
-    final last = _parseFirstInt(
-      document.querySelector('.pg a.last')?.text ?? '',
-    );
-    if (last > 0) {
-      return last;
+  List<html_dom.Element> _findThreadPaginationContainers(
+    html_dom.Document document,
+  ) {
+    final containers = <html_dom.Element>[];
+    for (final element in document.querySelectorAll('.pg')) {
+      if (_isInsidePostSubtree(element)) {
+        continue;
+      }
+      containers.add(element);
     }
-    var maxPage = 0;
-    for (final anchor in document.querySelectorAll('.pg a')) {
-      final parsed = _extractPageFromUrl(_resolve(anchor.attributes['href']));
-      if (parsed > maxPage) {
-        maxPage = parsed;
+    return containers;
+  }
+
+  bool _isInsidePostSubtree(html_dom.Element element) {
+    html_dom.Element? current = element.parent;
+    while (current != null) {
+      final id = current.id.trim();
+      if (id.startsWith('comment_') ||
+          id.startsWith('post_') ||
+          (id.startsWith('pid') && current.classes.contains('plc')) ||
+          current.classes.contains('message') ||
+          current.classes.contains('t_f')) {
+        return true;
+      }
+      current = current.parent;
+    }
+    return false;
+  }
+
+  int _parseCurrentPage(
+    List<html_dom.Element> containers, {
+    required int fallback,
+  }) {
+    for (final container in containers) {
+      final current = _parseFirstInt(
+        container.querySelector('strong')?.text ?? '',
+      );
+      if (current > 0) {
+        return current;
       }
     }
-    return maxPage > 0 ? maxPage : null;
+    return fallback > 0 ? fallback : 1;
+  }
+
+  String? _parseDirectionalPageUrl(
+    List<html_dom.Element> containers, {
+    required String selector,
+    required String expectedTid,
+    required int currentPage,
+    required bool isNext,
+  }) {
+    for (final container in containers) {
+      for (final anchor in container.querySelectorAll(selector)) {
+        final validated = _validatePaginationUrl(
+          anchor.attributes['href'],
+          expectedTid: expectedTid,
+        );
+        if (validated == null) {
+          continue;
+        }
+        final targetPage = _extractPageFromUrl(validated);
+        if (isNext) {
+          if (targetPage > currentPage) {
+            return validated;
+          }
+        } else {
+          final effectiveTarget = targetPage > 0 ? targetPage : 1;
+          if (effectiveTarget < currentPage) {
+            return validated;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  String? _validatePaginationUrl(String? raw, {required String expectedTid}) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty || trimmed.startsWith('#')) {
+      return null;
+    }
+    final resolved = _resolve(trimmed);
+    if (resolved == null) {
+      return null;
+    }
+    final uri = Uri.tryParse(resolved);
+    if (uri == null || !_urlResolver.isSameSite(uri)) {
+      return null;
+    }
+    final mod = uri.queryParameters['mod']?.trim().toLowerCase();
+    if (mod != null && mod.isNotEmpty && mod != 'viewthread') {
+      return null;
+    }
+    final linkedTid =
+        _extractQueryValue(resolved, 'tid') ??
+        RegExp(r'thread-(\d+)-').firstMatch(uri.path)?.group(1);
+    if (expectedTid.isNotEmpty &&
+        linkedTid != null &&
+        linkedTid.isNotEmpty &&
+        linkedTid != expectedTid) {
+      return null;
+    }
+    return resolved;
+  }
+
+  int? _parseLastPage(
+    List<html_dom.Element> containers, {
+    required String expectedTid,
+    required int currentPage,
+    required bool hasNextPage,
+  }) {
+    var labelTotal = 0;
+    for (final container in containers) {
+      final span = container.querySelector('label span');
+      if (span == null) {
+        continue;
+      }
+      final fromText = _parseSlashTotalPages(span.text);
+      final fromTitle = _parseFirstInt(span.attributes['title'] ?? '');
+      final candidate = fromText > 0 ? fromText : fromTitle;
+      if (candidate > labelTotal) {
+        labelTotal = candidate;
+      }
+    }
+    if (labelTotal > 0) {
+      return labelTotal >= currentPage ? labelTotal : currentPage;
+    }
+
+    var lastAnchorPage = 0;
+    for (final container in containers) {
+      final anchor = container.querySelector('a.last');
+      if (anchor == null) {
+        continue;
+      }
+      final validated = _validatePaginationUrl(
+        anchor.attributes['href'],
+        expectedTid: expectedTid,
+      );
+      final fromUrl = validated == null ? 0 : _extractPageFromUrl(validated);
+      final fromText = _parseFirstInt(anchor.text);
+      final candidate = fromUrl > 0 ? fromUrl : fromText;
+      if (candidate > lastAnchorPage) {
+        lastAnchorPage = candidate;
+      }
+    }
+    if (lastAnchorPage > 0) {
+      return lastAnchorPage >= currentPage ? lastAnchorPage : currentPage;
+    }
+
+    var maxAnchorPage = 0;
+    for (final container in containers) {
+      for (final anchor in container.querySelectorAll('a[href]')) {
+        final validated = _validatePaginationUrl(
+          anchor.attributes['href'],
+          expectedTid: expectedTid,
+        );
+        if (validated == null) {
+          continue;
+        }
+        final fromUrl = _extractPageFromUrl(validated);
+        final text = _cleanText(anchor.text);
+        final fromText = _positiveIntegerPattern.hasMatch(text)
+            ? (int.tryParse(text) ?? 0)
+            : 0;
+        final candidate = fromUrl > 0 ? fromUrl : fromText;
+        if (candidate > maxAnchorPage) {
+          maxAnchorPage = candidate;
+        }
+      }
+    }
+
+    if (!hasNextPage) {
+      return maxAnchorPage >= currentPage ? maxAnchorPage : currentPage;
+    }
+    return maxAnchorPage > 0
+        ? (maxAnchorPage >= currentPage ? maxAnchorPage : currentPage)
+        : null;
+  }
+
+  int _parseSlashTotalPages(String source) {
+    final match = RegExp(r'/\s*(\d+)').firstMatch(source);
+    return int.tryParse(match?.group(1) ?? '') ?? 0;
   }
 
   String? _firstPresentAttribute(
@@ -1661,4 +1871,20 @@ class _ThreadHeader {
   final String? forumUrl;
   final int views;
   final int replies;
+}
+
+class _ThreadPagination {
+  const _ThreadPagination({
+    required this.currentPage,
+    required this.lastPage,
+    required this.previousPageUrl,
+    required this.nextPageUrl,
+    required this.hasMore,
+  });
+
+  final int currentPage;
+  final int? lastPage;
+  final String? previousPageUrl;
+  final String? nextPageUrl;
+  final bool hasMore;
 }

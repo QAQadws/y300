@@ -230,6 +230,8 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
             clearLastPage: !effectiveCapabilities.supports(
               ThreadDetailCapability.exactPagination,
             ),
+            clearPreviousPageUrl: data.previousPageUrl == null,
+            clearNextPageUrl: data.nextPageUrl == null,
             clearReverseOrderUrl: !effectiveCapabilities.supports(
               ThreadDetailCapability.alternateViews,
             ),

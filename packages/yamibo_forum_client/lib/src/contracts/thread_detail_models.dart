@@ -336,6 +336,7 @@ class ThreadDetailData {
     required this.perPage,
     required this.posts,
     this.lastPage,
+    this.hasMoreOverride,
     this.previousPageUrl,
     this.nextPageUrl,
     this.reverseOrderUrl,
@@ -388,6 +389,9 @@ class ThreadDetailData {
   /// Exact or inferred last page when the source exposes it.
   final int? lastPage;
 
+  /// Explicit next-page override when the source determines pagination directly.
+  final bool? hasMoreOverride;
+
   /// Validated previous-page URL, when available.
   final String? previousPageUrl;
 
@@ -414,6 +418,10 @@ class ThreadDetailData {
 
   /// Discuz 返回 replies 为回帖数，不含主楼，故这里使用 <= 保守判断。
   bool get hasMore {
+    final explicit = hasMoreOverride;
+    if (explicit != null) {
+      return explicit;
+    }
     if (nextPageUrl != null) {
       return true;
     }

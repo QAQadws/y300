@@ -18,7 +18,7 @@ class ThreadDetailSnapshotCodec
   int get codecVersion => 1;
 
   @override
-  int get parserVersion => 2;
+  int get parserVersion => 3;
 
   @override
   bool canDecodeVersion({
@@ -43,6 +43,7 @@ class ThreadDetailSnapshotCodec
       'currentPage': value.currentPage,
       'perPage': value.perPage,
       'lastPage': value.lastPage,
+      'hasMoreOverride': value.hasMoreOverride,
       'previousPageUrl': value.previousPageUrl,
       'nextPageUrl': value.nextPageUrl,
       'reverseOrderUrl': value.reverseOrderUrl,
@@ -72,6 +73,7 @@ class ThreadDetailSnapshotCodec
       currentPage: LooseJson.integer(map['currentPage'], fallback: 1),
       perPage: LooseJson.integer(map['perPage'], fallback: 20),
       lastPage: _nullableInt(map['lastPage']),
+      hasMoreOverride: _nullableBool(map['hasMoreOverride']),
       previousPageUrl: _nullableString(map['previousPageUrl']),
       nextPageUrl: _nullableString(map['nextPageUrl']),
       reverseOrderUrl: _nullableString(map['reverseOrderUrl']),
@@ -363,5 +365,25 @@ class ThreadDetailSnapshotCodec
       return value.toDouble();
     }
     return double.tryParse(value.toString());
+  }
+
+  bool? _nullableBool(Object? value) {
+    if (value == null) {
+      return null;
+    }
+    if (value is bool) {
+      return value;
+    }
+    if (value is num) {
+      return value != 0;
+    }
+    final normalized = value.toString().trim().toLowerCase();
+    if (normalized == 'true' || normalized == '1') {
+      return true;
+    }
+    if (normalized == 'false' || normalized == '0') {
+      return false;
+    }
+    return null;
   }
 }

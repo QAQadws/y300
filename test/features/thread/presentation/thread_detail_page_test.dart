@@ -2206,6 +2206,77 @@ void main() {
     });
 
     testWidgets(
+      'disables next-page button and avoids phantom page when hasMoreOverride is false despite replies count',
+      (tester) async {
+        final repository = _FakeThreadRepository((tid, page, query) async {
+          return ApiSuccess(
+            ThreadDetailData(
+              tid: tid,
+              fid: '2',
+              forumName: '测试版块',
+              subject: '只看楼主单页主题',
+              author: 'alice',
+              replies: 50,
+              views: 300,
+              currentPage: 1,
+              lastPage: 1,
+              hasMoreOverride: false,
+              desktopUrl:
+                  'https://bbs.yamibo.com/forum.php?mod=viewthread&tid=$tid&page=1',
+              perPage: 1,
+              posts: <ThreadPost>[
+                ThreadPost(
+                  pid: 'single-p1',
+                  author: 'alice',
+                  authorId: '1',
+                  message: '<p>唯一楼层正文</p>',
+                  number: 1,
+                  isFirst: true,
+                  dateline: 'today',
+                ),
+              ],
+            ),
+          );
+        });
+
+        await tester.pumpWidget(_buildTestApp(repository));
+        await tester.pump();
+        await _waitForThreadEntry(tester);
+
+        await tester.dragUntilVisible(
+          find.byKey(const Key('thread-detail-load-more-button')),
+          find.byKey(const Key('thread-detail-list')),
+          const Offset(0, -260),
+        );
+        await tester.pump();
+
+        final nextButton = tester.widget<TextButton>(
+          find.descendant(
+            of: find.byKey(const Key('thread-detail-load-more-button')),
+            matching: find.byType(TextButton),
+          ),
+        );
+        expect(nextButton.onPressed, isNull);
+        expect(find.text('没有更多'), findsOneWidget);
+        expect(find.text('下一页'), findsNothing);
+
+        await tester.tap(
+          find.byKey(const Key('thread-detail-current-page-button')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('thread-detail-page-option-1')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('thread-detail-page-option-2')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
       'Phase 0 baseline commits non-empty posts then changes pages in place',
       (tester) async {
         final firstPageResult = Completer<ApiResult<ThreadDetailData>>();
