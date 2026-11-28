@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 
 /// Fades content in once when an asynchronous first load completes.
 ///
-/// Fast reads (such as cache hits or short waits below [fastReadThreshold])
-/// and reduced-motion environments reveal immediately without animation.
-/// Subsequent same-identity refreshes never replay the fade.
+/// By default ([preferFadeIn] = `true`), any asynchronous load that starts from
+/// a loading state fades in smoothly regardless of latency, eliminating the
+/// blank-to-pop-in gap on fast network responses. Cache-aware callers can pass
+/// `preferFadeIn: false` for local snapshot hits so fast reads appear
+/// immediately while slower loads past [fastReadThreshold] still fade in once
+/// the delayed loading indicator has appeared.
+///
+/// Reduced-motion environments and already-loaded content reveal immediately,
+/// and subsequent same-identity refreshes never replay the fade.
 class NetworkContentReveal extends StatefulWidget {
   const NetworkContentReveal({
     super.key,
@@ -13,17 +21,20 @@ class NetworkContentReveal extends StatefulWidget {
     required this.hasContent,
     required this.child,
     this.identity,
+    this.preferFadeIn = true,
     this.duration = defaultDuration,
     this.fastReadThreshold = defaultFastReadThreshold,
     this.curve = Curves.easeOutCubic,
   });
 
   static const Duration defaultDuration = Duration(milliseconds: 150);
-  static const Duration defaultFastReadThreshold = Duration(milliseconds: 300);
+  static const Duration defaultFastReadThreshold =
+      DelayedLoadingView.defaultDelay;
 
   final bool isLoading;
   final bool hasContent;
   final Object? identity;
+  final bool preferFadeIn;
   final Duration duration;
   final Duration fastReadThreshold;
   final Curve curve;
@@ -42,18 +53,42 @@ class _NetworkContentRevealState extends State<NetworkContentReveal>
   );
   late CurvedAnimation _opacity = _buildOpacity();
 
-  Duration? _waitingSince;
+  Timer? _thresholdTimer;
+  bool _isWaiting = false;
+  bool _thresholdReached = false;
   bool _hasRevealed = false;
 
   CurvedAnimation _buildOpacity() =>
       CurvedAnimation(parent: _controller, curve: widget.curve);
+
+  void _beginWaiting() {
+    _isWaiting = true;
+    _thresholdTimer?.cancel();
+    _thresholdTimer = null;
+    if (widget.fastReadThreshold <= Duration.zero) {
+      _thresholdReached = true;
+      return;
+    }
+    _thresholdReached = false;
+    _thresholdTimer = Timer(widget.fastReadThreshold, () {
+      _thresholdReached = true;
+      _thresholdTimer = null;
+    });
+  }
+
+  void _clearWaiting() {
+    _isWaiting = false;
+    _thresholdReached = false;
+    _thresholdTimer?.cancel();
+    _thresholdTimer = null;
+  }
 
   @override
   void initState() {
     super.initState();
     _hasRevealed = widget.hasContent;
     if (!widget.hasContent && widget.isLoading) {
-      _waitingSince = SchedulerBinding.instance.currentFrameTimeStamp;
+      _beginWaiting();
     }
   }
 
@@ -72,33 +107,32 @@ class _NetworkContentRevealState extends State<NetworkContentReveal>
     if (identityChanged) {
       _controller.stop();
       _controller.value = 1;
+      _clearWaiting();
       _hasRevealed = widget.hasContent;
-      _waitingSince = !widget.hasContent && widget.isLoading
-          ? SchedulerBinding.instance.currentFrameTimeStamp
-          : null;
+      if (!widget.hasContent && widget.isLoading) {
+        _beginWaiting();
+      }
       return;
     }
 
     // Track when a retry or deferred first load starts waiting.
     if (!_hasRevealed && !widget.hasContent) {
-      if (widget.isLoading && _waitingSince == null) {
-        _waitingSince = SchedulerBinding.instance.currentFrameTimeStamp;
-      } else if (!widget.isLoading) {
-        _waitingSince = null;
+      if (widget.isLoading && !_isWaiting) {
+        _beginWaiting();
+      } else if (!widget.isLoading && _isWaiting) {
+        _clearWaiting();
       }
       return;
     }
 
     if (!_hasRevealed && widget.hasContent) {
       _hasRevealed = true;
-      final waitingSince = _waitingSince;
-      _waitingSince = null;
-      final elapsed = waitingSince == null
-          ? Duration.zero
-          : SchedulerBinding.instance.currentFrameTimeStamp - waitingSince;
+      final waited = _isWaiting;
+      final thresholdReached = _thresholdReached;
+      _clearWaiting();
       final shouldAnimate =
-          waitingSince != null &&
-          elapsed >= widget.fastReadThreshold &&
+          waited &&
+          (widget.preferFadeIn || thresholdReached) &&
           widget.duration > Duration.zero &&
           !MediaQuery.disableAnimationsOf(context);
       if (shouldAnimate) {
@@ -111,6 +145,7 @@ class _NetworkContentRevealState extends State<NetworkContentReveal>
 
   @override
   void dispose() {
+    _clearWaiting();
     _opacity.dispose();
     _controller.dispose();
     super.dispose();

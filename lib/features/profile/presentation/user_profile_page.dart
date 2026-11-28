@@ -259,6 +259,12 @@ class _ProfilePageState extends ConsumerState<_ProfilePage> {
                       asyncProfile.isLoading ||
                       (state == null && !asyncProfile.hasError),
                   hasContent: profile != null,
+                  preferFadeIn: switch (state?.metadata?.origin) {
+                    DataReadOrigin.network ||
+                    DataReadOrigin.cachedDocumentFallback ||
+                    DataReadOrigin.mixed => true,
+                    _ => false,
+                  },
                   child: profile != null
                       ? ProfileContent(
                           key: ValueKey((profile.identity.userId, owner)),

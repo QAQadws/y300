@@ -164,6 +164,13 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
             (!asyncState.isLoading &&
                 state.failure == null &&
                 state.errorMessage == null),
+        preferFadeIn: switch (state.readMetadata?.origin) {
+          DataReadOrigin.network ||
+          DataReadOrigin.cachedDocumentFallback ||
+          DataReadOrigin.mixed => true,
+          _ => false,
+        },
+        fastReadThreshold: const Duration(milliseconds: 150),
         child: (asyncState.isLoading && state.threads.isEmpty)
             ? const ForumDisplayInitialLoading()
             : (state.failure != null || state.errorMessage != null) &&

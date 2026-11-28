@@ -27,6 +27,7 @@ import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 import 'package:y300/features/thread/domain/services/thread_post_navigation_session.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/app_popup_menu.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/features/reader_shared/domain/rich_text/text_conversion/text_conversion_mode.dart';
 import 'package:y300/app/localization/app_server_content_conversion_provider.dart';
 
@@ -416,23 +417,33 @@ class _ResolvedForumHomeBody extends ConsumerWidget {
     final state = ref.watch(forumHomeControllerProvider);
     final mode = ref.watch(appServerContentConversionModeProvider);
     final projectionAsync = ref.watch(forumHomeContentProjectionProvider);
-    return state.when(
-      loading: () => const _ForumHomeBlankBody(),
-      error: (error, _) => _ForumHomeErrorView(
-        message: ForumTextResolver.homeLoadFailure(l10n, error),
-        onRetry: () => ref
-            .read(forumHomeControllerProvider.notifier)
-            .refresh(forceNetwork: true),
-      ),
-      data: (data) => _ForumHomeContent(
-        state: data,
-        projection: _projectionOrRaw(
-          data.viewData,
-          mode: mode,
-          candidate: projectionAsync.asData?.value,
+    return NetworkContentReveal(
+      isLoading: state.isLoading && !state.hasValue,
+      hasContent: state.hasValue,
+      preferFadeIn: switch (state.asData?.value.readMetadata?.origin) {
+        DataReadOrigin.network ||
+        DataReadOrigin.cachedDocumentFallback ||
+        DataReadOrigin.mixed => true,
+        _ => false,
+      },
+      child: state.when(
+        loading: () => const _ForumHomeBlankBody(),
+        error: (error, _) => _ForumHomeErrorView(
+          message: ForumTextResolver.homeLoadFailure(l10n, error),
+          onRetry: () => ref
+              .read(forumHomeControllerProvider.notifier)
+              .refresh(forceNetwork: true),
         ),
-        imageReferer: imageReferer,
-        isActive: isActive,
+        data: (data) => _ForumHomeContent(
+          state: data,
+          projection: _projectionOrRaw(
+            data.viewData,
+            mode: mode,
+            candidate: projectionAsync.asData?.value,
+          ),
+          imageReferer: imageReferer,
+          isActive: isActive,
+        ),
       ),
     );
   }

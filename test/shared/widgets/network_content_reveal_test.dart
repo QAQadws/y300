@@ -30,7 +30,9 @@ void main() {
     expect(currentOpacity(tester), 1.0);
   });
 
-  testWidgets('skips fade for fast loads under the threshold', (tester) async {
+  testWidgets('fades in fast network loads by default even under threshold', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: NetworkContentReveal(
@@ -41,7 +43,7 @@ void main() {
       ),
     );
 
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 60));
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -53,8 +55,79 @@ void main() {
       ),
     );
 
+    expect(currentOpacity(tester), 0.0);
+
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(currentOpacity(tester), greaterThan(0.0));
+    expect(currentOpacity(tester), lessThan(1.0));
+
+    await tester.pumpAndSettle();
     expect(currentOpacity(tester), 1.0);
   });
+
+  testWidgets(
+    'skips fade for fast cached loads when preferFadeIn is false and fades past 180ms',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: NetworkContentReveal(
+            identity: 'fast-cache',
+            isLoading: true,
+            hasContent: false,
+            preferFadeIn: false,
+            child: Text('Loading'),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 120));
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: NetworkContentReveal(
+            identity: 'fast-cache',
+            isLoading: false,
+            hasContent: true,
+            preferFadeIn: false,
+            child: Text('Loaded'),
+          ),
+        ),
+      );
+
+      expect(currentOpacity(tester), 1.0);
+
+      // Slow cached read reaching DelayedLoadingView.defaultDelay (180ms) fades in.
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: NetworkContentReveal(
+            identity: 'slow-cache',
+            isLoading: true,
+            hasContent: false,
+            preferFadeIn: false,
+            child: Text('Loading Slow'),
+          ),
+        ),
+      );
+
+      await tester.pump(const Duration(milliseconds: 180));
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: NetworkContentReveal(
+            identity: 'slow-cache',
+            isLoading: false,
+            hasContent: true,
+            preferFadeIn: false,
+            child: Text('Loaded Slow'),
+          ),
+        ),
+      );
+
+      expect(currentOpacity(tester), 0.0);
+      await tester.pumpAndSettle();
+      expect(currentOpacity(tester), 1.0);
+    },
+  );
 
   testWidgets('fades in once when load exceeds fast-read threshold', (
     tester,
