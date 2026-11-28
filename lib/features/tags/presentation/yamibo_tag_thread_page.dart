@@ -6,8 +6,11 @@ import 'package:y300/features/tags/presentation/yamibo_tag_thread_page_controlle
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_native_surface.dart';
 import 'package:y300/shared/widgets/native_page_dropdown_button.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 class YamiboTagThreadPage extends ConsumerWidget {
   const YamiboTagThreadPage({
@@ -41,61 +44,73 @@ class YamiboTagThreadPage extends ConsumerWidget {
       key: const Key('yamibo-tag-thread-page'),
       backgroundColor: palette.background,
       appBar: AppBar(
-        title: Text(
-          data?.tag.name?.trim().isNotEmpty == true
-              ? data!.tag.name!
-              : (state.title.trim().isNotEmpty
-                    ? state.title
-                    : l10n.tagTitleFallback),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: AppBarScrollToTopTitle(
+          child: Text(
+            data?.tag.name?.trim().isNotEmpty == true
+                ? data!.tag.name!
+                : (state.title.trim().isNotEmpty
+                      ? state.title
+                      : l10n.tagTitleFallback),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ),
-      body: asyncState.isLoading && data == null
-          ? const Center(child: CircularProgressIndicator())
-          : data == null
-          ? _TagPageErrorView(
-              message: l10n.tagLoadFailed(
-                LocalizedErrorSummary.resolve(l10n, state.errorMessage),
-              ),
-              onRetry: controller.refresh,
-              palette: palette,
-            )
-          : RefreshIndicator(
-              onRefresh: controller.refresh,
-              child: ListView(
-                key: const Key('yamibo-tag-thread-list'),
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 18),
-                children: [
-                  _TagHeaderCard(data: data, palette: palette),
-                  const SizedBox(height: 8),
-                  if (state.errorMessage?.trim().isNotEmpty == true)
-                    _InlineError(
-                      message: l10n.tagLoadFailed(
-                        LocalizedErrorSummary.resolve(l10n, state.errorMessage),
-                      ),
-                      palette: palette,
-                    ),
-                  if (data.topics.isEmpty)
-                    _EmptyTagThreadList(palette: palette)
-                  else
-                    for (final thread in data.topics)
-                      _TagThreadCard(
-                        thread: thread,
-                        capabilities: state.capabilities,
+      body: NetworkContentReveal(
+        identity: tagId,
+        isLoading: asyncState.isLoading && data == null,
+        hasContent: data != null,
+        child: asyncState.isLoading && data == null
+            ? const DelayedLoadingView(
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : data == null
+            ? _TagPageErrorView(
+                message: l10n.tagLoadFailed(
+                  LocalizedErrorSummary.resolve(l10n, state.errorMessage),
+                ),
+                onRetry: controller.refresh,
+                palette: palette,
+              )
+            : RefreshIndicator(
+                onRefresh: controller.refresh,
+                child: ListView(
+                  key: const Key('yamibo-tag-thread-list'),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 18),
+                  children: [
+                    _TagHeaderCard(data: data, palette: palette),
+                    const SizedBox(height: 8),
+                    if (state.errorMessage?.trim().isNotEmpty == true)
+                      _InlineError(
+                        message: l10n.tagLoadFailed(
+                          LocalizedErrorSummary.resolve(
+                            l10n,
+                            state.errorMessage,
+                          ),
+                        ),
                         palette: palette,
-                        onTap: () => _openThread(context, thread),
                       ),
-                  _TagPager(
-                    data: data,
-                    capabilities: state.capabilities,
-                    isLoading: state.isLoadingPage,
-                    palette: palette,
-                    onSelectPage: controller.loadPage,
-                  ),
-                ],
+                    if (data.topics.isEmpty)
+                      _EmptyTagThreadList(palette: palette)
+                    else
+                      for (final thread in data.topics)
+                        _TagThreadCard(
+                          thread: thread,
+                          capabilities: state.capabilities,
+                          palette: palette,
+                          onTap: () => _openThread(context, thread),
+                        ),
+                    _TagPager(
+                      data: data,
+                      capabilities: state.capabilities,
+                      isLoading: state.isLoadingPage,
+                      palette: palette,
+                      onSelectPage: controller.loadPage,
+                    ),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
@@ -546,10 +561,8 @@ class _TagForumChip extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.end,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: palette.tag,
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: palette.tag, fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -654,9 +667,8 @@ ButtonStyle _tagPageButtonStyle(
     minimumSize: const Size(0, 34),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: Theme.of(
-      context,
-    ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w700),
+    textStyle: Theme.of(context).textTheme.labelMedium
+        ?.copyWith(fontWeight: FontWeight.w700),
   );
 }
 
@@ -680,10 +692,8 @@ class _InlineError extends StatelessWidget {
       ),
       child: Text(
         message,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: palette.warning,
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(color: palette.warning, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -707,10 +717,8 @@ class _EmptyTagThreadList extends StatelessWidget {
           child: Text(
             AppLocalizations.of(context).tagEmpty,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: palette.muted,
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: palette.muted, fontWeight: FontWeight.w600),
           ),
         ),
       ),

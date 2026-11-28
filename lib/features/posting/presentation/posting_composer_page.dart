@@ -1,5 +1,6 @@
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 import 'package:y300/features/composer_shared/presentation/widgets/composer_read_access_tile.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,6 +17,8 @@ import 'package:y300/features/composer_shared/presentation/services/composer_err
 import 'package:y300/features/composer_shared/presentation/services/composer_text_resolver.dart';
 import 'package:y300/features/composer_shared/presentation/services/composer_draft_attachment_preview_resolver.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/features/composer_shared/presentation/widgets/composer_settings_sheet.dart';
 import 'package:y300/features/composer_shared/presentation/widgets/composer_status_banner.dart';
 import 'package:y300/features/composer_shared/presentation/widgets/composer_transient_feedback.dart';
@@ -165,58 +168,65 @@ class _PostingComposerPageState extends ConsumerState<PostingComposerPage> {
             ),
           ],
         ),
-        body: asyncState.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => ComposerLoadErrorView(
-            message: l10n.composerLoadDraftFailed(
-              ComposerErrorSummary.sanitize(error) ??
-                  l10n.composerUnknownFailure('other'),
+        body: NetworkContentReveal(
+          identity: widget.args,
+          isLoading: asyncState.isLoading,
+          hasContent: asyncState.hasValue,
+          child: asyncState.when(
+            loading: () => const DelayedLoadingView(
+              child: Center(child: CircularProgressIndicator()),
             ),
-            textKey: const Key('posting-composer-load-error'),
-          ),
-          data: (state) => _PostingComposerBody(
-            state: state,
-            bbCodeRenderer: bbCodeRenderer,
-            stickerGroups: stickerGroups,
-            stickers: _flattenStickers(stickerGroups),
-            subjectController: _subjectController,
-            messageController: _messageController,
-            editorSurface: _editorSurface,
-            initialStickerGroupId: lastStickerGroupId,
-            onStickerGroupChanged: (groupId) {
-              unawaited(
-                ref
-                    .read(stickerPickerLastGroupIdControllerProvider.notifier)
-                    .selectGroup(groupId),
-              );
-            },
-            onSubjectChanged: (value) {
-              _lastAppliedStateSubject = value;
-              controller.updateSubject(value);
-            },
-            onMessageChanged: (value) {
-              _lastAppliedStateMessage = value;
-              controller.updateMessage(value);
-            },
-            onSelectedTypeIdChanged: controller.updateSelectedTypeId,
-            onRetryLoadMetadata: controller.retryLoadMetadata,
-            onRetryDraftImages: controller.retryDraftAttachmentVerification,
-            onSpecialChanged: controller.updateSpecial,
-            onPollOptionsChanged: controller.updatePollOptions,
-            onPollMultipleChanged: controller.updatePollMultiple,
-            onPollMaxChoicesChanged: controller.updatePollMaxChoices,
-            onPollExpirationDaysChanged: controller.updatePollExpirationDays,
-            onPollOvertChanged: controller.updatePollOvert,
-            onPollVisibilityPollChanged: controller.updatePollVisibilityPoll,
-            onImagePressed: (anchor) {
-              if (state.pendingAttachmentAids.isNotEmpty) {
-                if (anchor == null) {
-                  return Future<void>.value();
+            error: (error, _) => ComposerLoadErrorView(
+              message: l10n.composerLoadDraftFailed(
+                ComposerErrorSummary.sanitize(error) ??
+                    l10n.composerUnknownFailure('other'),
+              ),
+              textKey: const Key('posting-composer-load-error'),
+            ),
+            data: (state) => _PostingComposerBody(
+              state: state,
+              bbCodeRenderer: bbCodeRenderer,
+              stickerGroups: stickerGroups,
+              stickers: _flattenStickers(stickerGroups),
+              subjectController: _subjectController,
+              messageController: _messageController,
+              editorSurface: _editorSurface,
+              initialStickerGroupId: lastStickerGroupId,
+              onStickerGroupChanged: (groupId) {
+                unawaited(
+                  ref
+                      .read(stickerPickerLastGroupIdControllerProvider.notifier)
+                      .selectGroup(groupId),
+                );
+              },
+              onSubjectChanged: (value) {
+                _lastAppliedStateSubject = value;
+                controller.updateSubject(value);
+              },
+              onMessageChanged: (value) {
+                _lastAppliedStateMessage = value;
+                controller.updateMessage(value);
+              },
+              onSelectedTypeIdChanged: controller.updateSelectedTypeId,
+              onRetryLoadMetadata: controller.retryLoadMetadata,
+              onRetryDraftImages: controller.retryDraftAttachmentVerification,
+              onSpecialChanged: controller.updateSpecial,
+              onPollOptionsChanged: controller.updatePollOptions,
+              onPollMultipleChanged: controller.updatePollMultiple,
+              onPollMaxChoicesChanged: controller.updatePollMaxChoices,
+              onPollExpirationDaysChanged: controller.updatePollExpirationDays,
+              onPollOvertChanged: controller.updatePollOvert,
+              onPollVisibilityPollChanged: controller.updatePollVisibilityPoll,
+              onImagePressed: (anchor) {
+                if (state.pendingAttachmentAids.isNotEmpty) {
+                  if (anchor == null) {
+                    return Future<void>.value();
+                  }
+                  return controller.insertPendingAttachments(anchor);
                 }
-                return controller.insertPendingAttachments(anchor);
-              }
-              return controller.pickImages(insertionAnchor: anchor);
-            },
+                return controller.pickImages(insertionAnchor: anchor);
+              },
+            ),
           ),
         ),
       ),
@@ -727,9 +737,8 @@ class _PostingComposerBodyState extends State<_PostingComposerBody> {
       if (verification.failed) ...[
         ComposerStatusBanner.error(
           key: const Key('posting-composer-draft-image-verification-error'),
-          text: AppLocalizations.of(
-            context,
-          ).composerDraftImageVerificationFailed,
+          text: AppLocalizations.of(context)
+              .composerDraftImageVerificationFailed,
           retryButtonKey: const Key(
             'posting-composer-retry-draft-image-verification',
           ),

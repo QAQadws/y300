@@ -80,6 +80,7 @@ class _NovelReaderHtmlDocumentViewState
     if (mounted) widget.onImagesReadyChanged?.call(ready);
   });
   NovelReadingImageHost? _imageHost;
+  var _imageFade = ForumHtmlImageFadeState();
 
   @override
   void dispose() {
@@ -143,6 +144,7 @@ class _NovelReaderHtmlDocumentViewState
                       threadId: widget.episode.sourceTid,
                       imageReferer: widget.imageReferer,
                       imageCacheOwnerId: widget.episode.sourceTid,
+                      imageFade: _imageFade,
                     ),
                 tracker: _imageTracker,
               );
@@ -221,6 +223,7 @@ class _NovelReaderHtmlDocumentViewState
       _collapseOwner = owner;
       _collapseExpansion.clear();
       _imageHost = null;
+      _imageFade = ForumHtmlImageFadeState();
     }
     final preferences = widget.preferencesAdapter.map(widget.preferences);
     final signature = (

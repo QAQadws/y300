@@ -24,6 +24,8 @@ import 'package:y300/features/thread/presentation/post_edit_composer_state.dart'
 import 'package:y300/features/thread/presentation/widgets/post_edit_attachment_panel.dart';
 import 'package:y300/features/posting/presentation/widgets/thread_subject_field.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
 
 class PostEditComposerPage extends ConsumerStatefulWidget {
@@ -140,55 +142,62 @@ class _PostEditComposerPageState extends ConsumerState<PostEditComposerPage> {
             ),
           ],
         ),
-        body: asyncState.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => ComposerLoadErrorView(
-            message: l10n.postEditLoadFailed(error.toString()),
-            textKey: const Key('post-edit-load-error'),
-          ),
-          data: (value) => _PostEditComposerBody(
-            state: value,
-            subjectController: _subjectController,
-            messageController: _messageController,
-            editorSurface: _editorSurface,
-            bbCodeRenderer: ref.watch(forumBbCodeRendererProvider),
-            stickerGroups: stickerGroups,
-            initialStickerGroupId: lastStickerGroupId,
-            onStickerGroupChanged: (groupId) {
-              unawaited(
-                ref
-                    .read(stickerPickerLastGroupIdControllerProvider.notifier)
-                    .selectGroup(groupId),
-              );
-            },
-            onMessageChanged: controller.updateMessage,
-            onSubjectChanged: controller.updateSubject,
-            attachmentResolver: controller.attachmentResolver(value),
-            attachmentPanelBuilder: (_) {
-              return Consumer(
-                builder: (context, panelRef, _) {
-                  final panelState = panelRef.watch(provider).value ?? value;
-                  final panelController = panelRef.read(provider.notifier);
-                  return PostEditAttachmentPanel(
-                    key: const Key('post-edit-attachment-panel'),
-                    state: panelState,
-                    resolver: panelController.attachmentResolver(panelState),
-                    onDeleteImage: panelController.deleteImage,
-                  );
-                },
-              );
-            },
-            onImagePressed: (anchor) {
-              return controller.pickImages(insertionAnchor: anchor);
-            },
-            onUseServerVersion: controller.useServerVersion,
-            onKeepLocalVersion: controller.keepLocalVersion,
-            onRetryVerification: () {
-              return state?.submitState == PostEditSubmitState.unconfirmed ||
-                      state?.submitState == PostEditSubmitState.partialSuccess
-                  ? controller.retrySubmitVerification()
-                  : controller.reconcileWebViewReturn();
-            },
+        body: NetworkContentReveal(
+          identity: widget.args,
+          isLoading: asyncState.isLoading,
+          hasContent: asyncState.hasValue,
+          child: asyncState.when(
+            loading: () => const DelayedLoadingView(
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (error, _) => ComposerLoadErrorView(
+              message: l10n.postEditLoadFailed(error.toString()),
+              textKey: const Key('post-edit-load-error'),
+            ),
+            data: (value) => _PostEditComposerBody(
+              state: value,
+              subjectController: _subjectController,
+              messageController: _messageController,
+              editorSurface: _editorSurface,
+              bbCodeRenderer: ref.watch(forumBbCodeRendererProvider),
+              stickerGroups: stickerGroups,
+              initialStickerGroupId: lastStickerGroupId,
+              onStickerGroupChanged: (groupId) {
+                unawaited(
+                  ref
+                      .read(stickerPickerLastGroupIdControllerProvider.notifier)
+                      .selectGroup(groupId),
+                );
+              },
+              onMessageChanged: controller.updateMessage,
+              onSubjectChanged: controller.updateSubject,
+              attachmentResolver: controller.attachmentResolver(value),
+              attachmentPanelBuilder: (_) {
+                return Consumer(
+                  builder: (context, panelRef, _) {
+                    final panelState = panelRef.watch(provider).value ?? value;
+                    final panelController = panelRef.read(provider.notifier);
+                    return PostEditAttachmentPanel(
+                      key: const Key('post-edit-attachment-panel'),
+                      state: panelState,
+                      resolver: panelController.attachmentResolver(panelState),
+                      onDeleteImage: panelController.deleteImage,
+                    );
+                  },
+                );
+              },
+              onImagePressed: (anchor) {
+                return controller.pickImages(insertionAnchor: anchor);
+              },
+              onUseServerVersion: controller.useServerVersion,
+              onKeepLocalVersion: controller.keepLocalVersion,
+              onRetryVerification: () {
+                return state?.submitState == PostEditSubmitState.unconfirmed ||
+                        state?.submitState == PostEditSubmitState.partialSuccess
+                    ? controller.retrySubmitVerification()
+                    : controller.reconcileWebViewReturn();
+              },
+            ),
           ),
         ),
       ),

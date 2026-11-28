@@ -7,6 +7,7 @@ import 'package:forum_content_renderer/forum_content_renderer.dart';
 import 'package:y300/features/content_rendering_shared/domain/models/forum_html_reader_preferences.dart';
 import 'package:y300/features/content_rendering_shared/application/forum_html_render_preparer.dart';
 
+import '../../application/forum_html_image_fade_state.dart';
 import '../../application/forum_html_preparation_controller.dart';
 import '../../application/forum_html_preparation_executor.dart';
 import '../../application/forum_html_reader_font_binding.dart';
@@ -58,6 +59,7 @@ class ForumHtmlContentView extends ConsumerStatefulWidget {
 
 class _ForumHtmlContentViewState extends ConsumerState<ForumHtmlContentView> {
   late var _preparation = _createPreparation();
+  late var _imageFade = ForumHtmlImageFadeState();
 
   ForumHtmlPreparationController _createPreparation() =>
       ForumHtmlPreparationController(executor: widget.preparationExecutor)
@@ -73,6 +75,11 @@ class _ForumHtmlContentViewState extends ConsumerState<ForumHtmlContentView> {
     if (oldWidget.preparationExecutor != widget.preparationExecutor) {
       _preparation.dispose();
       _preparation = _createPreparation();
+    }
+    if (oldWidget.sourceId != widget.sourceId ||
+        oldWidget.imageCacheOwnerId != widget.imageCacheOwnerId ||
+        oldWidget.html != widget.html) {
+      _imageFade = ForumHtmlImageFadeState();
     }
     if (_preparation.hasError) _preparation.reset();
   }
@@ -144,6 +151,7 @@ class _ForumHtmlContentViewState extends ConsumerState<ForumHtmlContentView> {
               font: fontBinding.resolvedFont,
             ),
       contentImageKind: widget.contentImageKind,
+      imageFade: _imageFade,
       linkBaseUri: widget.linkBaseUri,
       contentLayout: widget.contentLayout,
       callbacks: ForumHtmlRenderCallbacks(

@@ -1,6 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 
 /// Keeps the real lazy list mounted and laid out behind its entry surface.
 /// Only bodies intersecting the viewport participate; media and cache-extent
@@ -14,13 +15,26 @@ class ThreadDetailEntryReveal extends StatefulWidget {
     required this.child,
     this.enabled = true,
     this.keepTitle = true,
+    this.preferFadeIn = false,
     this.onRevealed,
   });
+
+  /// Delay before showing the loading indicator so fast reads do not flash it.
+  static const Duration loadingIndicatorDelay = Duration(milliseconds: 300);
+
+  /// Returns the parent reveal's loading indicator visibility when controlled.
+  static bool? loadingIndicatorVisibleOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<_EntryLoadingIndicatorScope>()
+      ?.visible;
 
   final bool loading;
   final bool failed;
   final bool enabled;
   final bool keepTitle;
+
+  /// Requests a fade-in reveal even when the load completes before
+  /// [loadingIndicatorDelay] (for example, any fast network fetch).
+  final bool preferFadeIn;
   final Widget Function(BuildContext context, double statusOpacity)
   loadingBuilder;
   final Widget child;
@@ -39,7 +53,8 @@ class _ThreadDetailEntryRevealState extends State<ThreadDetailEntryReveal>
     vsync: this,
     duration: const Duration(milliseconds: 150),
   )..addStatusListener(_onFadeStatus);
-  late Duration _waitingSince;
+  Timer? _loadingIndicatorTimer;
+  bool _showLoadingIndicator = false;
   bool _revealed = false;
   bool _finished = false;
   bool _hadReadableContent = false;
@@ -48,18 +63,54 @@ class _ThreadDetailEntryRevealState extends State<ThreadDetailEntryReveal>
   @override
   void initState() {
     super.initState();
-    _waitingSince = SchedulerBinding.instance.currentFrameTimeStamp;
+    if (widget.enabled && (widget.loading || !widget.failed)) {
+      _startLoadingIndicatorTimer();
+    }
+  }
+
+  void _startLoadingIndicatorTimer() {
+    _loadingIndicatorTimer?.cancel();
+    _loadingIndicatorTimer = Timer(
+      ThreadDetailEntryReveal.loadingIndicatorDelay,
+      () {
+        if (!mounted ||
+            _revealed ||
+            (!widget.loading && widget.failed) ||
+            !widget.enabled) {
+          return;
+        }
+        setState(() => _showLoadingIndicator = true);
+      },
+    );
+  }
+
+  void _cancelLoadingIndicatorTimer() {
+    _loadingIndicatorTimer?.cancel();
+    _loadingIndicatorTimer = null;
   }
 
   @override
   void didUpdateWidget(covariant ThreadDetailEntryReveal oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) {
+      _cancelLoadingIndicatorTimer();
+      return;
+    }
+    if (!oldWidget.enabled &&
+        !_revealed &&
+        (widget.loading || !widget.failed)) {
+      _startLoadingIndicatorTimer();
+    }
+    if (!widget.loading && widget.failed && !oldWidget.failed) {
+      _cancelLoadingIndicatorTimer();
+    }
     if (widget.loading && !oldWidget.loading && !_hadReadableContent) {
       _revealed = false;
       _finished = false;
+      _showLoadingIndicator = false;
       _readiness.active = true;
       _fade.reset();
-      _waitingSince = SchedulerBinding.instance.currentFrameTimeStamp;
+      _startLoadingIndicatorTimer();
     }
   }
 
@@ -77,12 +128,13 @@ class _ThreadDetailEntryRevealState extends State<ThreadDetailEntryReveal>
         if (top < viewport.size.height && top + body.size.height >= 0) return;
       }
       _readiness.active = false;
-      final elapsed =
-          SchedulerBinding.instance.currentFrameTimeStamp - _waitingSince;
+      _cancelLoadingIndicatorTimer();
+      // Fade in whenever the content came from a network load or the user
+      // already saw the loading indicator, keeping local fast cache instant.
       final animate =
           !widget.failed &&
           !MediaQuery.disableAnimationsOf(context) &&
-          elapsed >= const Duration(milliseconds: 300);
+          (widget.preferFadeIn || _showLoadingIndicator);
       setState(() {
         _revealed = true;
         _finished = !animate;
@@ -109,6 +161,7 @@ class _ThreadDetailEntryRevealState extends State<ThreadDetailEntryReveal>
 
   @override
   void dispose() {
+    _cancelLoadingIndicatorTimer();
     _readiness.active = false;
     _fade.dispose();
     super.dispose();
@@ -120,7 +173,10 @@ class _ThreadDetailEntryRevealState extends State<ThreadDetailEntryReveal>
       return widget.loading ? widget.loadingBuilder(context, 1) : widget.child;
     }
     _scheduleCheck();
-    final finished = _finished || widget.failed;
+    final finished = _finished || (!widget.loading && widget.failed);
+    // Unlock interaction as soon as layout-ready content begins fading in so
+    // fast taps and drags are never swallowed during the 150ms fade.
+    final interactive = _revealed || (!widget.loading && widget.failed);
     return AnimatedBuilder(
       animation: _fade,
       child: _EntryReadinessScope(
@@ -133,31 +189,52 @@ class _ThreadDetailEntryRevealState extends State<ThreadDetailEntryReveal>
         fit: StackFit.expand,
         children: [
           ExcludeFocus(
-            excluding: !finished,
+            excluding: !interactive,
             child: IgnorePointer(
-              ignoring: !finished,
+              ignoring: !interactive,
               child: ExcludeSemantics(
-                excluding: !finished,
+                excluding: !interactive,
                 child: Opacity(
                   key: const Key('thread-detail-entry-content'),
-                  opacity: widget.failed ? 1 : _fade.value,
+                  opacity: (!widget.loading && widget.failed) ? 1 : _fade.value,
                   child: child,
                 ),
               ),
             ),
           ),
           if (!finished || widget.loading)
-            Opacity(
-              opacity: widget.loading || widget.keepTitle ? 1 : 1 - _fade.value,
-              child: widget.loadingBuilder(
-                context,
-                widget.loading ? 1 : 1 - _fade.value,
+            IgnorePointer(
+              ignoring: !widget.loading && _revealed,
+              child: _EntryLoadingIndicatorScope(
+                visible: _showLoadingIndicator,
+                child: Opacity(
+                  opacity: widget.loading || widget.keepTitle
+                      ? 1
+                      : 1 - _fade.value,
+                  child: widget.loadingBuilder(
+                    context,
+                    widget.loading ? 1 : 1 - _fade.value,
+                  ),
+                ),
               ),
             ),
         ],
       ),
     );
   }
+}
+
+class _EntryLoadingIndicatorScope extends InheritedWidget {
+  const _EntryLoadingIndicatorScope({
+    required this.visible,
+    required super.child,
+  });
+
+  final bool visible;
+
+  @override
+  bool updateShouldNotify(_EntryLoadingIndicatorScope oldWidget) =>
+      visible != oldWidget.visible;
 }
 
 /// The overlay owns the title until the content fade completes. The real title

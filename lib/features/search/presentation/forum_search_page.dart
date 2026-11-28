@@ -13,6 +13,7 @@ import 'package:y300/features/search/presentation/widgets/forum_search_result_ca
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/inline_search_app_bar.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
 
 class ForumSearchPage extends ConsumerStatefulWidget {
   const ForumSearchPage({
@@ -354,82 +355,87 @@ class _ForumSearchPageState extends ConsumerState<ForumSearchPage> {
                   child: Text(
                     SearchTextResolver.notice(l10n, _notice!),
                     key: const Key('forum-search-hint'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: palette.bodyText,
-                      height: 1.35,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: palette.bodyText, height: 1.35),
                   ),
                 ),
               ),
             ),
           Expanded(
-            child: ListView.separated(
-              key: const Key('forum-search-result-list'),
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
-              itemCount:
-                  _items.length +
-                  ((_loadingMore || _loadMoreNotice != null) ? 1 : 0),
-              separatorBuilder: (context, index) => const SizedBox(height: 8),
-              itemBuilder: (context, index) {
-                if (index == _items.length) {
-                  if (_loadingMore) {
-                    return const Padding(
-                      key: Key('forum-search-load-more-progress'),
-                      padding: EdgeInsets.symmetric(vertical: 16),
-                      child: Center(
-                        child: SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.4),
+            child: NetworkContentReveal(
+              identity: _queryRevision,
+              isLoading: _loading && _data == null,
+              hasContent: _data != null,
+              child: ListView.separated(
+                key: const Key('forum-search-result-list'),
+                controller: _scrollController,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 16),
+                itemCount:
+                    _items.length +
+                    ((_loadingMore || _loadMoreNotice != null) ? 1 : 0),
+                separatorBuilder: (context, index) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  if (index == _items.length) {
+                    if (_loadingMore) {
+                      return const Padding(
+                        key: Key('forum-search-load-more-progress'),
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Center(
+                          child: SizedBox.square(
+                            dimension: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2.4),
+                          ),
+                        ),
+                      );
+                    }
+                    return Material(
+                      key: const Key('forum-search-load-more-error'),
+                      color: palette.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 11, 12, 8),
+                        child: Column(
+                          children: [
+                            Text(
+                              SearchTextResolver.notice(l10n, _loadMoreNotice!),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: palette.bodyText,
+                                    height: 1.35,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            TextButton(
+                              key: const Key('forum-search-load-more-button'),
+                              onPressed: () => unawaited(_loadMore()),
+                              child: Text(l10n.commonRetry),
+                            ),
+                          ],
                         ),
                       ),
                     );
                   }
-                  return Material(
-                    key: const Key('forum-search-load-more-error'),
-                    color: palette.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 11, 12, 8),
-                      child: Column(
-                        children: [
-                          Text(
-                            SearchTextResolver.notice(l10n, _loadMoreNotice!),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: palette.bodyText,
-                                  height: 1.35,
-                                ),
+                  final item = _items[index];
+                  return ForumSearchResultCard(
+                    key: Key('forum-search-result-${item.tid}'),
+                    item: item,
+                    capabilities: _capabilities,
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ThreadDetailPage(
+                            tid: item.tid,
+                            subject: item.title,
                           ),
-                          const SizedBox(height: 2),
-                          TextButton(
-                            key: const Key('forum-search-load-more-button'),
-                            onPressed: () => unawaited(_loadMore()),
-                            child: Text(l10n.commonRetry),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                final item = _items[index];
-                return ForumSearchResultCard(
-                  key: Key('forum-search-result-${item.tid}'),
-                  item: item,
-                  capabilities: _capabilities,
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ThreadDetailPage(
-                          tid: item.tid,
-                          subject: item.title,
                         ),
-                      ),
-                    );
-                  },
-                );
-              },
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
         ],

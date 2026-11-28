@@ -3,6 +3,7 @@ import 'package:y300/app/theme/app_theme_semantics.dart';
 import 'package:y300/features/auth/presentation/login_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 
 class MessageReadStatus extends StatelessWidget {
@@ -20,7 +21,9 @@ class MessageReadStatus extends StatelessWidget {
     final error = failure;
     final palette = Theme.of(context).y300NativeContent;
     if (error == null) {
-      return Center(child: CircularProgressIndicator(color: palette.accent));
+      return DelayedLoadingView(
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
+      );
     }
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -32,9 +35,8 @@ class MessageReadStatus extends StatelessWidget {
                 ? l10n.messageHistoryChanged
                 : LocalizedErrorSummary.resolve(l10n, error),
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: palette.supportingText),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: palette.supportingText),
           ),
           const SizedBox(height: 12),
           TextButton(onPressed: onRetry, child: Text(l10n.commonRetry)),
@@ -67,9 +69,8 @@ class MessageLoginPrompt extends StatelessWidget {
               Text(
                 l10n.messageLoginRequired,
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: palette.supportingText),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: palette.supportingText),
               ),
               const SizedBox(height: 16),
               FilledButton(

@@ -16,16 +16,18 @@ import 'package:y300/features/profile/presentation/widgets/feed_pagination_scrol
 import 'package:y300/features/auth/application/verified_session_owner.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/shared/widgets/native_pagination_bar.dart';
+import 'package:y300/shared/widgets/network_content_reveal.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 typedef FriendLinkOpener = void Function(BuildContext context, String url);
-typedef FriendConversationOpener =
-    void Function(
-      BuildContext context,
-      ForumConversationTarget target,
-      String title,
-    );
+typedef FriendConversationOpener = void Function(
+  BuildContext context,
+  ForumConversationTarget target,
+  String title,
+);
 
 class MyFriendsPage extends ConsumerStatefulWidget {
   const MyFriendsPage({
@@ -145,7 +147,9 @@ class _MyFriendsPageState extends ConsumerState<MyFriendsPage> {
     final l10n = AppLocalizations.of(context);
     final palette = Theme.of(context).y300NativeContent;
     final owner = ref.watch(verifiedSessionOwnerProvider);
-    final appBar = AppBar(title: Text(l10n.profileMyFriendsTitle));
+    final appBar = AppBar(
+      title: AppBarScrollToTopTitle(child: Text(l10n.profileMyFriendsTitle)),
+    );
     if (owner == null) {
       return Scaffold(
         key: const Key('my-friends-page'),
@@ -242,9 +246,8 @@ class _MyFriendsPageState extends ConsumerState<MyFriendsPage> {
     final message = result is DataCommandApplied<ForumFriendRemovalReceipt>
         ? l10n.profileFriendsRemoved
         : LocalizedErrorSummary.resolve(l10n, result);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -372,127 +375,139 @@ class _FriendsFeedState extends State<_FriendsFeed> {
                   _current(context) ? controller.refresh() : Future.value(),
               child: NotificationListener<ScrollNotification>(
                 onNotification: _scrollController.handleScrollNotification,
-                child: CustomScrollView(
-                  key: widget.listKey,
-                  controller: _scrollController,
-                  physics: ForumPullToRefresh.scrollPhysics,
-                  slivers: [
-                    if (data == null)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: !widget.isActive
-                            ? const SizedBox.shrink()
-                            : state.isLoading
-                            ? const Center(child: CircularProgressIndicator())
-                            : Center(
-                                child: FriendReadFailure(
-                                  failure: state.failure,
-                                  onRetry: () {
-                                    if (_current(context)) {
-                                      unawaited(controller.refresh());
-                                    }
-                                  },
-                                ),
-                              ),
-                      )
-                    else if (data.items.isEmpty)
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Center(child: FriendEmptyState(scope: scope)),
-                      )
-                    else
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-                        sliver: SliverList.separated(
-                          itemCount: data.items.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final item = data.items[index];
-                            final hasIdentity = RegExp(r'^[1-9]\d*$')
-                                .hasMatch(item.userId);
-                            return FriendListRow(
-                              key: Key(
-                                hasIdentity
-                                    ? 'my-friends-user-${item.userId}'
-                                    : 'my-friends-anonymous-$index',
-                              ),
-                              item: item,
-                              imageReferer: widget.imageReferer,
-                              onOpenLink:
-                                  hasIdentity &&
-                                      item.profileUrl?.isNotEmpty == true
-                                  ? () {
+                child: NetworkContentReveal(
+                  identity: widget.listKey,
+                  isLoading: data == null && widget.isActive && state.isLoading,
+                  hasContent: data != null,
+                  child: CustomScrollView(
+                    key: widget.listKey,
+                    controller: _scrollController,
+                    physics: ForumPullToRefresh.scrollPhysics,
+                    slivers: [
+                      if (data == null)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: !widget.isActive
+                              ? const SizedBox.shrink()
+                              : state.isLoading
+                              ? const DelayedLoadingView(
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                )
+                              : Center(
+                                  child: FriendReadFailure(
+                                    failure: state.failure,
+                                    onRetry: () {
                                       if (_current(context)) {
-                                        widget.onOpenLink(item);
+                                        unawaited(controller.refresh());
                                       }
-                                    }
-                                  : null,
-                              onShowActions: hasIdentity
-                                  ? () {
-                                      if (_current(context)) {
-                                        widget.onShowActions(item);
+                                    },
+                                  ),
+                                ),
+                        )
+                      else if (data.items.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(child: FriendEmptyState(scope: scope)),
+                        )
+                      else
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                          sliver: SliverList.separated(
+                            itemCount: data.items.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final item = data.items[index];
+                              final hasIdentity = RegExp(r'^[1-9]\d*$')
+                                  .hasMatch(item.userId);
+                              return FriendListRow(
+                                key: Key(
+                                  hasIdentity
+                                      ? 'my-friends-user-${item.userId}'
+                                      : 'my-friends-anonymous-$index',
+                                ),
+                                item: item,
+                                imageReferer: widget.imageReferer,
+                                onOpenLink:
+                                    hasIdentity &&
+                                        item.profileUrl?.isNotEmpty == true
+                                    ? () {
+                                        if (_current(context)) {
+                                          widget.onOpenLink(item);
+                                        }
                                       }
-                                    }
-                                  : null,
-                            );
-                          },
-                        ),
-                      ),
-                    if (data != null)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            children: [
-                              if (state.failure != null)
-                                FriendReadFailure(
-                                  failure: state.failure,
-                                  onRetry: () {
-                                    if (_current(context)) {
-                                      unawaited(controller.refresh());
-                                    }
-                                  },
-                                ),
-                              NativePaginationBar(
-                                currentPage: state.currentPage,
-                                lastPage: state.lastPage,
-                                hasMore: state.canLoadNext,
-                                canLoadPrevious: state.canLoadPrevious,
-                                isLoading: state.isLoading || state.isRemoving,
-                                onLoadPrevious: () {
-                                  unawaited(_loadPage(state.currentPage - 1));
-                                },
-                                onLoadNext: () {
-                                  unawaited(_loadPage(state.currentPage + 1));
-                                },
-                                onSelectPage: (page) async {
-                                  await WidgetsBinding.instance.endOfFrame;
-                                  if (!context.mounted || !_current(context)) {
-                                    return;
-                                  }
-                                  await _loadPage(page);
-                                },
-                                previousLabel: l10n.commonPreviousPage,
-                                currentLabel: l10n.commonPage(
-                                  state.currentPage,
-                                ),
-                                nextLabel: l10n.commonNextPage,
-                                previousButtonKey: const Key(
-                                  'my-friends-page-previous',
-                                ),
-                                currentPageButtonKey: const Key(
-                                  'my-friends-page-current',
-                                ),
-                                nextButtonKey: const Key(
-                                  'my-friends-page-next',
-                                ),
-                                menuKeyPrefix: 'my-friends-page',
-                              ),
-                            ],
+                                    : null,
+                                onShowActions: hasIdentity
+                                    ? () {
+                                        if (_current(context)) {
+                                          widget.onShowActions(item);
+                                        }
+                                      }
+                                    : null,
+                              );
+                            },
                           ),
                         ),
-                      ),
-                  ],
+                      if (data != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
+                                if (state.failure != null)
+                                  FriendReadFailure(
+                                    failure: state.failure,
+                                    onRetry: () {
+                                      if (_current(context)) {
+                                        unawaited(controller.refresh());
+                                      }
+                                    },
+                                  ),
+                                NativePaginationBar(
+                                  currentPage: state.currentPage,
+                                  lastPage: state.lastPage,
+                                  hasMore: state.canLoadNext,
+                                  canLoadPrevious: state.canLoadPrevious,
+                                  isLoading:
+                                      state.isLoading || state.isRemoving,
+                                  onLoadPrevious: () {
+                                    unawaited(_loadPage(state.currentPage - 1));
+                                  },
+                                  onLoadNext: () {
+                                    unawaited(_loadPage(state.currentPage + 1));
+                                  },
+                                  onSelectPage: (page) async {
+                                    await WidgetsBinding.instance.endOfFrame;
+                                    if (!context.mounted ||
+                                        !_current(context)) {
+                                      return;
+                                    }
+                                    await _loadPage(page);
+                                  },
+                                  previousLabel: l10n.commonPreviousPage,
+                                  currentLabel: l10n.commonPage(
+                                    state.currentPage,
+                                  ),
+                                  nextLabel: l10n.commonNextPage,
+                                  previousButtonKey: const Key(
+                                    'my-friends-page-previous',
+                                  ),
+                                  currentPageButtonKey: const Key(
+                                    'my-friends-page-current',
+                                  ),
+                                  nextButtonKey: const Key(
+                                    'my-friends-page-next',
+                                  ),
+                                  menuKeyPrefix: 'my-friends-page',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -23,6 +23,7 @@ import 'package:y300/features/messages/presentation/widgets/message_attention_ic
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/navigation/navigation_dock.dart';
 import 'package:y300/shared/widgets/navigation/navigation_dock_insets.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 /// 应用主壳：承载可配置业务入口和固定的“更多”入口。
 class MainShellPage extends ConsumerStatefulWidget {
@@ -35,6 +36,12 @@ class MainShellPage extends ConsumerStatefulWidget {
 class _MainShellPageState extends ConsumerState<MainShellPage> {
   MainShellDestination? _currentDestination;
   final Set<MainShellDestination> _builtDestinations = <MainShellDestination>{};
+  final Map<MainShellDestination, GlobalKey> _destinationScrollKeys = {
+    for (final destination in MainShellDestination.values)
+      destination: GlobalKey(
+        debugLabel: 'main-shell-scroll-${destination.name}',
+      ),
+  };
   late final MainShellStartupCoordinator _startup;
   final _libraryReadiness = ValueNotifier<bool>(false);
 
@@ -123,7 +130,13 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
     ];
     void selectDestination(int index) {
       final destination = visibleDestinations[index];
-      if (_currentDestination == destination) return;
+      if (_currentDestination == destination) {
+        final tabContext = _destinationScrollKeys[destination]?.currentContext;
+        if (tabContext != null) {
+          scrollVisibleVerticalToTop(tabContext);
+        }
+        return;
+      }
       setState(() {
         _currentDestination = destination;
         _builtDestinations.add(destination);
@@ -241,7 +254,10 @@ class _MainShellPageState extends ConsumerState<MainShellPage> {
             key: ValueKey<String>('main-shell-page-${destination.name}'),
             child: TickerMode(
               enabled: isActive,
-              child: _buildPage(destination, isActive: isActive),
+              child: KeyedSubtree(
+                key: _destinationScrollKeys[destination],
+                child: _buildPage(destination, isActive: isActive),
+              ),
             ),
           );
         })

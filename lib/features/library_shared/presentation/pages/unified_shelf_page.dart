@@ -846,9 +846,8 @@ class _UnifiedShelfPageState extends State<UnifiedShelfPage> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(
-                context,
-              ).libraryShelfDefaultCategoryCannotRename,
+              AppLocalizations.of(context)
+                  .libraryShelfDefaultCategoryCannotRename,
             ),
           ),
         );
@@ -877,9 +876,8 @@ class _UnifiedShelfPageState extends State<UnifiedShelfPage> {
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(
-                context,
-              ).libraryShelfDefaultCategoryCannotDelete,
+              AppLocalizations.of(context)
+                  .libraryShelfDefaultCategoryCannotDelete,
             ),
           ),
         );
@@ -890,9 +888,8 @@ class _UnifiedShelfPageState extends State<UnifiedShelfPage> {
         builder: (dialogContext) {
           return AlertDialog(
             title: Text(
-              AppLocalizations.of(
-                dialogContext,
-              ).libraryShelfDeleteCategoryTitle,
+              AppLocalizations.of(dialogContext)
+                  .libraryShelfDeleteCategoryTitle,
             ),
             content: Text(
               AppLocalizations.of(dialogContext).libraryShelfDeleteCategoryBody,
@@ -935,9 +932,8 @@ class _UnifiedShelfPageState extends State<UnifiedShelfPage> {
             controller: textController,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: AppLocalizations.of(
-                dialogContext,
-              ).libraryShelfCategoryNameHint,
+              hintText: AppLocalizations.of(dialogContext)
+                  .libraryShelfCategoryNameHint,
             ),
           ),
           actions: [
@@ -1221,6 +1217,7 @@ class _WorkGrid extends StatelessWidget {
           key: PageStorageKey<String>('unified-shelf-grid-storage-$categoryId'),
           child: GridView.builder(
             key: const Key('unified-shelf-grid-view'),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             // 保证短列表也能触发 RefreshIndicator 下拉手势。
             physics: const AlwaysScrollableScrollPhysics(
               parent: ClampingScrollPhysics(),
@@ -1400,6 +1397,7 @@ class _WorkList extends StatelessWidget {
       key: PageStorageKey<String>('unified-shelf-list-storage-$categoryId'),
       child: ListView.separated(
         key: const Key('unified-shelf-list-view'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         // 保证短列表也能触发 RefreshIndicator 下拉手势。
         physics: const AlwaysScrollableScrollPhysics(
           parent: ClampingScrollPhysics(),
@@ -1578,6 +1576,7 @@ class _AlwaysScrollableEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       physics: const AlwaysScrollableScrollPhysics(
         parent: ClampingScrollPhysics(),
       ),
