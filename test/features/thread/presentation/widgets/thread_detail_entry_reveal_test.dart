@@ -134,12 +134,109 @@ void main() {
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });
+
+  testWidgets(
+    'fast network load fades in without flashing loading indicator across 300ms',
+    (tester) async {
+      final host = _Host()..preferFadeIn = true;
+      await tester.pumpWidget(host.app());
+      // Complete at 200ms (< 300ms loading delay) so the 150ms fade crosses 300ms.
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      host.loading = false;
+      host.ready = true;
+      host.refresh();
+      await tester.pump();
+      expect(host.opacity(tester), 0);
+
+      // First animation frame starts at 0, then mid-fade at +75ms is (0, 1).
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(host.opacity(tester), inExclusiveRange(0, 1));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      // Cross 300ms at 315ms while still fading: loading indicator must stay hidden.
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(host.opacity(tester), inExclusiveRange(0, 1));
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      await tester.pumpAndSettle();
+      expect(host.opacity(tester), 1);
+      expect(find.byType(ThreadDetailLoading), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('fast network load respects reduced motion', (tester) async {
+    final host = _Host()
+      ..preferFadeIn = true
+      ..reduceMotion = true;
+    await tester.pumpWidget(host.app());
+    await tester.pump(const Duration(milliseconds: 150));
+
+    host.loading = false;
+    host.ready = true;
+    host.refresh();
+    await tester.pump();
+    await tester.pump();
+
+    expect(host.opacity(tester), 1);
+    expect(find.byType(ThreadDetailLoading), findsNothing);
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'fast cached load skips fade-in when loading indicator never appeared',
+    (tester) async {
+      final host = _Host()..preferFadeIn = false;
+      await tester.pumpWidget(host.app());
+      await tester.pump(const Duration(milliseconds: 150));
+
+      host.loading = false;
+      host.ready = true;
+      host.refresh();
+      await tester.pump();
+      await tester.pump();
+
+      expect(host.opacity(tester), 1);
+      expect(find.byType(ThreadDetailLoading), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(tester.binding.transientCallbackCount, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'cached load that crosses 300ms still fades in once loading indicator appeared',
+    (tester) async {
+      final host = _Host()..preferFadeIn = false;
+      await tester.pumpWidget(host.app());
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+      host.loading = false;
+      host.ready = true;
+      host.refresh();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(host.opacity(tester), inExclusiveRange(0, 1));
+
+      await tester.pumpAndSettle();
+      expect(host.opacity(tester), 1);
+      expect(find.byType(ThreadDetailLoading), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 class _Host {
   bool loading = true;
   bool failed = false;
   bool ready = false;
+  bool preferFadeIn = false;
   bool reduceMotion = false;
   bool showPendingSecondBody = false;
   double height = 48;
@@ -162,6 +259,7 @@ class _Host {
             body: ThreadDetailEntryReveal(
               loading: loading,
               failed: failed,
+              preferFadeIn: preferFadeIn,
               loadingBuilder: (context, opacity) => ThreadDetailLoading(
                 subject: 'fixture-title',
                 statusOpacity: opacity,

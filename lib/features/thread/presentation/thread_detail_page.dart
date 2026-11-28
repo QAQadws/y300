@@ -478,8 +478,15 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                   enabled: deferEntry,
                   loading: asyncState.isLoading && state.posts.isEmpty,
                   failed:
+                      !asyncState.isLoading &&
                       (asyncState.hasError || state.errorMessage != null) &&
                       state.posts.isEmpty,
+                  preferFadeIn: switch (state.readMetadata?.origin) {
+                    DataReadOrigin.network ||
+                    DataReadOrigin.cachedDocumentFallback ||
+                    DataReadOrigin.mixed => true,
+                    _ => false,
+                  },
                   keepTitle: state.posts.isEmpty || state.posts.first.isFirst,
                   loadingBuilder: (context, opacity) => ThreadDetailLoading(
                     subject: projection.displaySubject,

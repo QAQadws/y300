@@ -1181,6 +1181,100 @@ void main() {
     });
 
     testWidgets(
+      'fast network entry fades in while fast snapshot cache appears immediately',
+      (tester) async {
+        double readEntryOpacity() => tester
+            .widget<Opacity>(
+              find.byKey(const Key('thread-detail-entry-content')),
+            )
+            .opacity;
+
+        // 1. Fast network response (< 300ms) fades in without flashing loading.
+        final networkResult = Completer<ApiResult<ThreadDetailData>>();
+        final networkRepository = _FakeThreadRepository(
+          (tid, page) => networkResult.future,
+          metadata: const DataReadMetadata.network(),
+        );
+        await tester.pumpWidget(_buildTestApp(networkRepository));
+        await tester.pump(const Duration(milliseconds: 180));
+        networkResult.complete(
+          ApiSuccess(
+            _threadDetailData(
+              tid: '100',
+              posts: [
+                _post(
+                  pid: 'net-fast-p1',
+                  author: 'fixture-user',
+                  authorId: '1',
+                  number: 1,
+                  isFirst: true,
+                  message: '<p>fixture-network-body</p>',
+                ),
+              ],
+            ),
+          ),
+        );
+        // Pump in 16ms frames until reveal starts; the first non-zero opacity
+        // must be strictly in (0, 1), proving a real fade-in occurred.
+        var firstNonZeroNetworkOpacity = 0.0;
+        for (var i = 0; i < 20 && firstNonZeroNetworkOpacity == 0.0; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(find.byType(LinearProgressIndicator), findsNothing);
+          firstNonZeroNetworkOpacity = readEntryOpacity();
+        }
+        expect(firstNonZeroNetworkOpacity, inExclusiveRange(0, 1));
+        await tester.pumpAndSettle();
+        expect(find.byType(LinearProgressIndicator), findsNothing);
+        expect(find.byType(ThreadDetailLoading), findsNothing);
+        expect(
+          find.byKey(const Key('thread-post-card-net-fast-p1')),
+          findsOneWidget,
+        );
+
+        // 2. Fast fresh snapshot cache (< 300ms) reveals immediately without fade.
+        final cacheResult = Completer<ApiResult<ThreadDetailData>>();
+        final cacheRepository = _FakeThreadRepository(
+          (tid, page) => cacheResult.future,
+          metadata: const DataReadMetadata(
+            origin: DataReadOrigin.freshSnapshot,
+            freshness: DataReadFreshness.freshCache,
+          ),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_buildTestApp(cacheRepository));
+        await tester.pump(const Duration(milliseconds: 80));
+        cacheResult.complete(
+          ApiSuccess(
+            _threadDetailData(
+              tid: '100',
+              posts: [
+                _post(
+                  pid: 'cache-fast-p1',
+                  author: 'fixture-user',
+                  authorId: '1',
+                  number: 1,
+                  isFirst: true,
+                  message: '<p>fixture-cache-body</p>',
+                ),
+              ],
+            ),
+          ),
+        );
+        var firstNonZeroCacheOpacity = 0.0;
+        for (var i = 0; i < 20 && firstNonZeroCacheOpacity == 0.0; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          firstNonZeroCacheOpacity = readEntryOpacity();
+        }
+        expect(firstNonZeroCacheOpacity, 1);
+        expect(find.byType(ThreadDetailLoading), findsNothing);
+        expect(
+          find.byKey(const Key('thread-post-card-cache-fast-p1')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
       'back navigation stays available while a cold read is pending',
       (tester) async {
         final result = Completer<ApiResult<ThreadDetailData>>();
@@ -7955,9 +8049,10 @@ class _ReadingLifecycleObserver implements ThreadBodyReadingObserver {
 }
 
 class _FakeThreadRepository implements ThreadRepository {
-  _FakeThreadRepository(this._loader);
+  _FakeThreadRepository(this._loader, {this.metadata});
 
   final Function _loader;
+  final DataReadMetadata? metadata;
   final List<Map<String, String>> queryHistory = <Map<String, String>>[];
 
   @override
@@ -7990,10 +8085,23 @@ class _FakeThreadRepository implements ThreadRepository {
             page,
           );
     }
-    return dataReadResultFromApiResult(
+    final mapped = dataReadResultFromApiResult(
       result,
       capabilities: capabilities.toReadCapabilities(),
     );
+    if (metadata != null &&
+        mapped
+            is DataReadSuccess<
+              ThreadDetailData,
+              ThreadDetailReadCapabilities
+            >) {
+      return DataReadSuccess(
+        data: mapped.data,
+        capabilities: mapped.capabilities,
+        metadata: metadata!,
+      );
+    }
+    return mapped;
   }
 }
 

@@ -44,10 +44,12 @@ class ThreadDetailLoading extends StatefulWidget {
     super.key,
     required this.subject,
     this.statusOpacity = 1,
+    this.showIndicator,
   });
 
   final String subject;
   final double statusOpacity;
+  final bool? showIndicator;
 
   @override
   State<ThreadDetailLoading> createState() => _ThreadDetailLoadingState();
@@ -57,11 +59,31 @@ class _ThreadDetailLoadingState extends State<ThreadDetailLoading> {
   Timer? _indicatorTimer;
   bool _showIndicator = false;
 
+  bool? _controlledIndicatorVisibility(BuildContext context) =>
+      widget.showIndicator ??
+      ThreadDetailEntryReveal.loadingIndicatorVisibleOf(context);
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncIndicatorTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant ThreadDetailLoading oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncIndicatorTimer();
+  }
+
+  void _syncIndicatorTimer() {
+    if (_controlledIndicatorVisibility(context) != null) {
+      _indicatorTimer?.cancel();
+      _indicatorTimer = null;
+      return;
+    }
+    if (_showIndicator || _indicatorTimer != null) return;
     // Fast cache/network reads should not flash an indeterminate indicator.
-    _indicatorTimer = Timer(const Duration(milliseconds: 300), () {
+    _indicatorTimer = Timer(ThreadDetailEntryReveal.loadingIndicatorDelay, () {
       if (mounted) {
         setState(() => _showIndicator = true);
       }
@@ -79,6 +101,8 @@ class _ThreadDetailLoadingState extends State<ThreadDetailLoading> {
     final palette = ThreadDetailNativePalette.resolve(Theme.of(context));
     final loadingLabel = AppLocalizations.of(context).threadDetailLoading;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final showIndicator =
+        _controlledIndicatorVisibility(context) ?? _showIndicator;
     return ThreadDetailEntrySurface(
       key: const Key('thread-detail-loading'),
       subject: widget.subject,
@@ -87,7 +111,7 @@ class _ThreadDetailLoadingState extends State<ThreadDetailLoading> {
         child: Semantics(
           container: true,
           liveRegion: true,
-          label: _showIndicator ? loadingLabel : null,
+          label: showIndicator ? loadingLabel : null,
           child: ExcludeSemantics(
             child: ConstrainedBox(
               // Reserve only the status, including its scaled text height.
@@ -98,7 +122,7 @@ class _ThreadDetailLoadingState extends State<ThreadDetailLoading> {
                   if (!reduceMotion) ...[
                     SizedBox(
                       width: 32,
-                      child: !_showIndicator
+                      child: !showIndicator
                           ? null
                           : LinearProgressIndicator(
                               key: const Key('thread-detail-loading-progress'),
@@ -115,7 +139,7 @@ class _ThreadDetailLoadingState extends State<ThreadDetailLoading> {
                       key: const Key('thread-detail-loading-label'),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _showIndicator
+                        color: showIndicator
                             ? palette.muted
                             : Colors.transparent,
                       ),
