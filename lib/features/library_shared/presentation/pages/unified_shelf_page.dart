@@ -628,6 +628,7 @@ class _UnifiedShelfPageState extends State<UnifiedShelfPage> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {

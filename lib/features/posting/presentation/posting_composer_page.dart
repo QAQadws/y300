@@ -444,6 +444,7 @@ class _PostingComposerPageState extends ConsumerState<PostingComposerPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) {
         return Consumer(
           builder: (context, ref, _) {

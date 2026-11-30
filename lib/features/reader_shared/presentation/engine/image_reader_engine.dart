@@ -2616,6 +2616,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => ReaderDisplaySettingsSheet(
         preferences: preferences,
         onModeChanged: (mode) => unawaited(_onReaderModeChanged(mode)),

@@ -319,6 +319,7 @@ class _MorePageState extends ConsumerState<MorePage> {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => const DataStorageSheet(),
     );
   }

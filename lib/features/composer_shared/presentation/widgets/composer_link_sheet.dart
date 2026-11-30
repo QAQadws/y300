@@ -15,6 +15,7 @@ Future<ComposerLinkDraft?> showComposerLinkSheet({
   return showModalBottomSheet<ComposerLinkDraft>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => _ComposerLinkSheet(keyPrefix: keyPrefix),
   );
 }

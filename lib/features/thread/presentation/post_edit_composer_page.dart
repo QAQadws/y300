@@ -209,6 +209,7 @@ class _PostEditComposerPageState extends ConsumerState<PostEditComposerPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (context) => Consumer(
         builder: (context, ref, _) {
           final value = ref.watch(provider).value;

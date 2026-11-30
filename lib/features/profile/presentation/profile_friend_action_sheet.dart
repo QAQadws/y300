@@ -34,7 +34,6 @@ Future<bool> showProfileFriendAction({
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    showDragHandle: true,
     builder: (_) => ProfileFriendActionSheet(
       owner: owner,
       targetUserId: targetUserId,

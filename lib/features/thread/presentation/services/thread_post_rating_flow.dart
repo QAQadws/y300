@@ -62,6 +62,7 @@ Future<DataCommandResult<ThreadPostRatingReceipt>?> showThreadPostRatingFlow({
   final draft = await showModalBottomSheet<ThreadPostRateDraft>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => ThreadPostRateSheet(projection: projection),
   );
   if (!context.mounted || !isCurrent() || draft == null) return null;

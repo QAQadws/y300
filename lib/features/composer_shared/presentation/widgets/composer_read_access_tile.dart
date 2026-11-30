@@ -76,6 +76,7 @@ class ComposerReadAccessTile extends StatelessWidget {
               final result = await showModalBottomSheet<int>(
                 context: context,
                 isScrollControlled: true,
+                useSafeArea: true,
                 builder: (context) => SafeArea(
                   child: DraggableScrollableSheet(
                     expand: false,

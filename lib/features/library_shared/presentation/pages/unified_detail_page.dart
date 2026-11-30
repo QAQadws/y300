@@ -556,7 +556,9 @@ class _UnifiedDetailPageState extends State<_UnifiedDetailPageContent> {
                     state.chapters.isNotEmpty))
               SliverToBoxAdapter(
                 child: UnifiedDetailChapterToolbar(
-                  chapterCount: waitingForChapters ? null : state.chapters.length,
+                  chapterCount: waitingForChapters
+                      ? null
+                      : state.chapters.length,
                   filterSummary: _chapterFilterSummary(state.filters),
                   hasActiveFilter: _hasActiveChapterFilter(state.filters),
                   modeControl: _page.chapterModeControl,
@@ -1228,6 +1230,7 @@ class _UnifiedDetailPageState extends State<_UnifiedDetailPageContent> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) {
         return UnifiedDetailMetadataSheet(
           initialTitle: _metadataInitialValue(
@@ -1331,6 +1334,7 @@ class _UnifiedDetailPageState extends State<_UnifiedDetailPageContent> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) {
         return UnifiedDetailCatalogSheet(
           initialCatalogUrl: configuration.initialInputValue,

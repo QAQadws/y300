@@ -49,6 +49,7 @@ Future<DataCommandResult<ThreadPostCommentReceipt>?> showThreadPostCommentFlow({
   final draft = await showModalBottomSheet<ThreadPostCommentDraft>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => ThreadPostCommentSheet(form: formResult.dataOrNull!),
   );
   if (!context.mounted || !isCurrent() || draft == null) return null;

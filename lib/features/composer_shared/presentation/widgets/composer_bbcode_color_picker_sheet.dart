@@ -74,9 +74,8 @@ class _ComposerBbCodeColorPickerSheetState
                 FilledButton(
                   key: Key('${widget.keyPrefix}-use-button'),
                   onPressed: () {
-                    Navigator.of(
-                      context,
-                    ).pop(composerBbCodeColorToHex(_selectedColor));
+                    Navigator.of(context)
+                        .pop(composerBbCodeColorToHex(_selectedColor));
                   },
                   child: Text(l10n.commonUse),
                 ),
@@ -98,6 +97,7 @@ Future<String?> showComposerBbCodeColorPickerSheet({
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (_) => ComposerBbCodeColorPickerSheet(
       keyPrefix: keyPrefix,
       title: title,
@@ -117,9 +117,8 @@ String composerBbCodeColorToHex(Color color) {
 
 String? normalizeComposerBbCodeHexColor(String rawColor) {
   final normalized = rawColor.trim();
-  final match = RegExp(
-    r'^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$',
-  ).firstMatch(normalized);
+  final match = RegExp(r'^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$')
+      .firstMatch(normalized);
   if (match == null) {
     return null;
   }
