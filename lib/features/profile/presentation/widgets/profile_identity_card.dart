@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:y300/app/theme/app_theme_semantics.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 import 'package:y300/features/cache/domain/models/image_cache_models.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/forum_cached_avatar.dart';
@@ -127,7 +128,9 @@ class _IdentityCardFrame extends StatelessWidget {
     color: Theme.of(context).y300NativeContent.card,
     surfaceTintColor: Colors.transparent,
     elevation: 0,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadiusTokens.container),
+    ),
     clipBehavior: Clip.antiAlias,
     child: Padding(padding: const EdgeInsets.all(16), child: child),
   );
@@ -535,9 +538,8 @@ class _Statistic extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final displayValue = _statisticValue(metric);
-    final description = AppLocalizations.of(
-      context,
-    ).moreAccountStatistic(metric.label, displayValue);
+    final description = AppLocalizations.of(context)
+        .moreAccountStatistic(metric.label, displayValue);
     final value = Text(
       displayValue,
       maxLines: 1,

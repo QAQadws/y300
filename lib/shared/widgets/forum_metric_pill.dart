@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 
 class ForumMetricPill extends StatelessWidget {
   const ForumMetricPill({
@@ -25,7 +26,7 @@ class ForumMetricPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         color: backgroundColor,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppRadiusTokens.compact),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -37,10 +38,8 @@ class ForumMetricPill extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: textColor,
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: textColor, fontWeight: FontWeight.w700),
             ),
           ),
         ],

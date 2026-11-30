@@ -19,31 +19,22 @@ import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.da
 import 'package:y300/l10n/app_localizations.dart';
 
 void main() {
-  test(
-    'AppTheme.light exposes the expected scaffold, app bar, and navigation bar colors',
-    () {
-      final theme = AppTheme.light();
-      final palette = AppThemePalette.light();
+  test('AppTheme.light exposes the expected scaffold, app bar, and navigation bar colors', () {
+    final theme = AppTheme.light();
+    final palette = AppThemePalette.light();
 
-      expect(theme.useMaterial3, isTrue);
-      expect(theme.scaffoldBackgroundColor, AppThemeTokens.scaffoldBackground);
-      expect(
-        theme.appBarTheme.backgroundColor,
-        AppThemeTokens.appBarBackground,
-      );
-      expect(
-        theme.appBarTheme.foregroundColor,
-        AppThemeTokens.appBarForeground,
-      );
-      expect(
-        theme.navigationBarTheme.backgroundColor,
-        AppThemeTokens.navigationBarBackground,
-      );
-      _expectColorSchemeMatchesPalette(theme.colorScheme, palette);
-      _expectComponentThemesMatchScheme(theme);
-      expect(theme.extension<Y300ThemeExtension>(), isNotNull);
-    },
-  );
+    expect(theme.useMaterial3, isTrue);
+    expect(theme.scaffoldBackgroundColor, AppThemeTokens.scaffoldBackground);
+    expect(theme.appBarTheme.backgroundColor, AppThemeTokens.appBarBackground);
+    expect(theme.appBarTheme.foregroundColor, AppThemeTokens.appBarForeground);
+    expect(
+      theme.navigationBarTheme.backgroundColor,
+      AppThemeTokens.navigationBarBackground,
+    );
+    _expectColorSchemeMatchesPalette(theme.colorScheme, palette);
+    _expectComponentThemesMatchScheme(theme);
+    expect(theme.extension<Y300ThemeExtension>(), isNotNull);
+  });
 
   test('AppTheme.dark exposes a valid dark Material theme', () {
     final theme = AppTheme.dark();
@@ -215,19 +206,16 @@ void main() {
     );
   });
 
-  test(
-    'Y300ThemeExtension exposes shelf semantic colors for light and dark themes',
-    () {
-      final light = Y300ThemeExtension.light(AppThemePalette.light());
-      final dark = Y300ThemeExtension.dark(AppThemePalette.dark());
+  test('Y300ThemeExtension exposes shelf semantic colors for light and dark themes', () {
+    final light = Y300ThemeExtension.light(AppThemePalette.light());
+    final dark = Y300ThemeExtension.dark(AppThemePalette.dark());
 
-      expect(light.shelfCategoryBarBackground, isNot(Colors.transparent));
-      expect(light.shelfCategorySelectedBackground, isNot(Colors.transparent));
-      expect(light.coverPlaceholderBackground, isNot(Colors.transparent));
-      expect(dark.shelfCategoryBarBackground, isNot(Colors.white));
-      expect(dark.coverPlaceholderBackground, isNot(Colors.white));
-    },
-  );
+    expect(light.shelfCategoryBarBackground, isNot(Colors.transparent));
+    expect(light.shelfCategorySelectedBackground, isNot(Colors.transparent));
+    expect(light.coverPlaceholderBackground, isNot(Colors.transparent));
+    expect(dark.shelfCategoryBarBackground, isNot(Colors.white));
+    expect(dark.coverPlaceholderBackground, isNot(Colors.white));
+  });
 
   testWidgets('Y300App wires AppTheme into MaterialApp with saved theme mode', (
     tester,
@@ -461,6 +449,36 @@ void _expectComponentThemesMatchScheme(ThemeData theme) {
   expect(theme.bottomSheetTheme.showDragHandle, isFalse);
   expect(theme.dialogTheme.backgroundColor, scheme.surfaceContainer);
   expect(theme.snackBarTheme.backgroundColor, scheme.inverseSurface);
+  expect(
+    theme.filledButtonTheme.style?.shape?.resolve(const <WidgetState>{}),
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+    ),
+  );
+  expect(
+    theme.outlinedButtonTheme.style?.shape?.resolve(const <WidgetState>{}),
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+    ),
+  );
+  expect(
+    theme.elevatedButtonTheme.style?.shape?.resolve(const <WidgetState>{}),
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+    ),
+  );
+  expect(
+    theme.textButtonTheme.style?.shape?.resolve(const <WidgetState>{}),
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadiusTokens.control),
+    ),
+  );
+  expect(
+    theme.segmentedButtonTheme.style?.shape?.resolve(const <WidgetState>{}),
+    RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+    ),
+  );
   expect(
     theme.segmentedButtonTheme.style?.backgroundColor?.resolve(
       const <WidgetState>{WidgetState.selected},

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 import 'package:y300/l10n/app_localizations.dart';
 
 /// A lazy, anchored page picker for native forum pagination surfaces.
@@ -94,7 +95,9 @@ class _NativePageDropdownButtonState extends State<NativePageDropdownButton> {
         Rect.fromLTWH(menuLeft, anchorRect.bottom, menuWidth, 0),
         Offset.zero & overlay.size,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+      ),
       constraints: BoxConstraints.tightFor(width: menuWidth),
       items: [
         _NativePageListPopupEntry(

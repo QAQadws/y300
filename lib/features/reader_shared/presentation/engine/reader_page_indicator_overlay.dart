@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 import 'package:y300/features/library_shared/presentation/reader/reader_chrome_palette.dart';
 
 class ReaderPageIndicatorOverlay extends StatelessWidget {
@@ -39,7 +40,7 @@ class ReaderPageIndicatorOverlay extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: palette.overlayScrim,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadiusTokens.compact),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -51,9 +52,8 @@ class ReaderPageIndicatorOverlay extends StatelessWidget {
                         ? '$current / $safeTotal'
                         : label,
                     key: const Key('comic-reader-page-indicator-text'),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: Colors.white),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: Colors.white),
                   ),
                 ),
               ),

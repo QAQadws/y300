@@ -56,6 +56,10 @@ final class AppTheme {
       bottomSheetTheme: AppComponentThemeBuilder.bottomSheetTheme(colorScheme),
       dialogTheme: AppComponentThemeBuilder.dialogTheme(colorScheme),
       snackBarTheme: AppComponentThemeBuilder.snackBarTheme(colorScheme),
+      filledButtonTheme: AppComponentThemeBuilder.filledButtonTheme(),
+      outlinedButtonTheme: AppComponentThemeBuilder.outlinedButtonTheme(),
+      elevatedButtonTheme: AppComponentThemeBuilder.elevatedButtonTheme(),
+      textButtonTheme: AppComponentThemeBuilder.textButtonTheme(),
       segmentedButtonTheme: AppComponentThemeBuilder.segmentedButtonTheme(
         colorScheme,
       ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:y300/app/theme/app_theme_palette.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 
 /// Central place for Material component theme construction.
 ///
@@ -30,7 +31,7 @@ final class AppComponentThemeBuilder {
       surfaceTintColor: Colors.transparent,
       textStyle: TextStyle(color: scheme.onSurface),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
         side: BorderSide(color: scheme.outlineVariant),
       ),
       elevation: 6,
@@ -45,7 +46,9 @@ final class AppComponentThemeBuilder {
           Colors.transparent,
         ),
         shape: WidgetStatePropertyAll<OutlinedBorder>(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+          ),
         ),
       ),
     );
@@ -60,7 +63,9 @@ final class AppComponentThemeBuilder {
           Colors.transparent,
         ),
         shape: WidgetStatePropertyAll<OutlinedBorder>(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+          ),
         ),
       ),
       inputDecorationTheme: inputDecorationTheme(scheme),
@@ -73,7 +78,9 @@ final class AppComponentThemeBuilder {
       modalBackgroundColor: scheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadiusTokens.sheetTop),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       showDragHandle: false,
@@ -84,7 +91,9 @@ final class AppComponentThemeBuilder {
     return DialogThemeData(
       backgroundColor: scheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadiusTokens.dialog),
+      ),
       titleTextStyle: TextStyle(
         color: scheme.onSurface,
         fontSize: 20,
@@ -100,7 +109,49 @@ final class AppComponentThemeBuilder {
       contentTextStyle: TextStyle(color: scheme.onInverseSurface),
       actionTextColor: scheme.inversePrimary,
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+      ),
+    );
+  }
+
+  static FilledButtonThemeData filledButtonTheme() {
+    return FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+        ),
+      ),
+    );
+  }
+
+  static OutlinedButtonThemeData outlinedButtonTheme() {
+    return OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+        ),
+      ),
+    );
+  }
+
+  static ElevatedButtonThemeData elevatedButtonTheme() {
+    return ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+        ),
+      ),
+    );
+  }
+
+  static TextButtonThemeData textButtonTheme() {
+    return TextButtonThemeData(
+      style: TextButton.styleFrom(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadiusTokens.control),
+        ),
+      ),
     );
   }
 
@@ -108,6 +159,11 @@ final class AppComponentThemeBuilder {
     return SegmentedButtonThemeData(
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll<Size>(Size.fromHeight(44)),
+        shape: WidgetStatePropertyAll<OutlinedBorder>(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
+          ),
+        ),
         backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
           if (states.contains(WidgetState.selected)) {
             return scheme.secondaryContainer;
@@ -188,7 +244,7 @@ final class AppComponentThemeBuilder {
 
   static InputDecorationThemeData inputDecorationTheme(ColorScheme scheme) {
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
       borderSide: BorderSide(color: scheme.outlineVariant),
     );
     return InputDecorationThemeData(
@@ -218,7 +274,9 @@ final class AppComponentThemeBuilder {
       labelStyle: TextStyle(color: scheme.onSurface),
       secondaryLabelStyle: TextStyle(color: scheme.onSecondaryContainer),
       side: BorderSide(color: scheme.outlineVariant),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadiusTokens.control),
+      ),
     );
   }
 
@@ -226,7 +284,9 @@ final class AppComponentThemeBuilder {
     return CardThemeData(
       color: scheme.surfaceContainer,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadiusTokens.container),
+      ),
     );
   }
 }

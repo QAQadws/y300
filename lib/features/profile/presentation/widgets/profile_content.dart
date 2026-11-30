@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:y300/app/theme/app_theme_semantics.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 import 'package:y300/features/profile/presentation/widgets/profile_contact_actions.dart';
 import 'package:y300/features/profile/presentation/widgets/profile_identity_card.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
@@ -337,7 +338,7 @@ class _ActionIcon extends StatelessWidget {
       height: 36,
       decoration: BoxDecoration(
         color: colors.panelBackground,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(AppRadiusTokens.standard),
       ),
       child: Icon(profileActionIcon(action), size: 20, color: colors.accent),
     );
@@ -427,9 +428,8 @@ class _Details extends StatelessWidget {
                 );
                 final label = Text(
                   detail.label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: colors.supportingText),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: colors.supportingText),
                 );
                 if (MediaQuery.textScalerOf(context).scale(14) > 22 ||
                     constraints.maxWidth < 240) {
@@ -482,7 +482,7 @@ class ProfileSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).y300NativeContent.card,
-    borderRadius: BorderRadius.circular(20),
+    borderRadius: BorderRadius.circular(AppRadiusTokens.container),
     clipBehavior: Clip.antiAlias,
     child: Padding(padding: padding, child: child),
   );

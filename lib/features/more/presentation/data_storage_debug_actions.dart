@@ -43,7 +43,6 @@ class _DataStorageDebugActionRow extends StatelessWidget {
       elevation: 0,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       minimumSize: const Size(0, 40),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
     );
     return Row(

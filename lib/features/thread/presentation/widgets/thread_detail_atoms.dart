@@ -96,7 +96,7 @@ class ThreadPill extends StatelessWidget {
         color: emphasized
             ? palette.accent.withValues(alpha: 0.10)
             : palette.chipBackground,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppRadiusTokens.compact),
       ),
       child: Text(
         label,

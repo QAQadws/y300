@@ -126,9 +126,6 @@ class ComicCommentActionBar extends ConsumerWidget {
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(96, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 11),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
                         tapTargetSize: MaterialTapTargetSize.padded,
                       ),
                       onPressed: busy || data?.canReply != true

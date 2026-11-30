@@ -325,7 +325,7 @@ void main() {
       final surface = tester.widget<Material>(
         find.byKey(const ValueKey<String>('history-entry-surface-thread:100')),
       );
-      expect(surface.borderRadius, BorderRadius.circular(8));
+      expect(surface.borderRadius, BorderRadius.circular(12));
       expect(surface.clipBehavior, Clip.antiAlias);
       expect(find.byType(Divider), findsNothing);
       expect(tester.takeException(), isNull);

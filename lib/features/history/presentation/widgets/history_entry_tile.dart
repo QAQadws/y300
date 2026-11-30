@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 import 'package:y300/features/history/domain/models/history_models.dart';
 import 'package:y300/features/history/presentation/history_text_resolver.dart';
 import 'package:y300/features/history/presentation/widgets/history_thumbnail.dart';
 import 'package:y300/l10n/app_localizations.dart';
 
-typedef HistoryThumbnailBuilder =
-    Widget Function(BuildContext context, HistoryEntry entry);
+typedef HistoryThumbnailBuilder = Widget Function(
+  BuildContext context,
+  HistoryEntry entry,
+);
 
 class HistoryEntryTile extends StatelessWidget {
   const HistoryEntryTile({
@@ -35,7 +38,9 @@ class HistoryEntryTile extends StatelessWidget {
     final contextLabel = HistoryTextResolver.entryContext(l10n, entry);
     final semanticsLabel = '$typeLabel，$title，$contextLabel，$timeText';
 
-    const borderRadius = BorderRadius.all(Radius.circular(8));
+    const borderRadius = BorderRadius.all(
+      Radius.circular(AppRadiusTokens.standard),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       child: Material(

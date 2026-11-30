@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:y300/app/theme/app_theme_semantics.dart';
+import 'package:y300/app/theme/app_theme_tokens.dart';
 import 'package:y300/l10n/app_localizations.dart';
 
 /// Shared action geometry for conversations and the new-message form.
@@ -40,11 +41,13 @@ class MessageComposerRow extends StatelessWidget {
               disabledBackgroundColor: emphasized
                   ? palette.panelBackground
                   : Colors.transparent,
-              shape: emphasized
-                  ? const CircleBorder()
-                  : RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  emphasized
+                      ? AppRadiusTokens.control
+                      : AppRadiusTokens.standard,
+                ),
+              ),
             ),
             icon: busy
                 ? SizedBox.square(
