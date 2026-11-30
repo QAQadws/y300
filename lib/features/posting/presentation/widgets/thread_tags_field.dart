@@ -133,10 +133,9 @@ class _ThreadTagsFieldState extends State<ThreadTagsField> {
         const SizedBox(height: 8),
         InputDecorator(
           decoration: const InputDecoration(
-            border: OutlineInputBorder(),
             isDense: true,
             // hintText 由内部 TextField 接管，外层只画边框。
-          ),
+          ).applyDefaults(theme.inputDecorationTheme),
           child: Wrap(
             spacing: 8,
             runSpacing: 4,

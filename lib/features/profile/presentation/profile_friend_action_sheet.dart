@@ -107,9 +107,8 @@ class _ProfileFriendActionSheetState
         ForumFriendAction.approve => l10n.profileFriendApproved,
         ForumFriendAction.remove => l10n.profileFriendRemoved,
       };
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
       Navigator.of(context).pop(true);
     }
   }
@@ -220,7 +219,6 @@ class _ProfileFriendActionSheetState
                         decoration: InputDecoration(
                           labelText: l10n.profileFriendNote,
                           hintText: l10n.profileFriendNoteHint,
-                          border: const OutlineInputBorder(),
                         ),
                       ),
                     ],
@@ -232,7 +230,6 @@ class _ProfileFriendActionSheetState
                         isExpanded: true,
                         decoration: InputDecoration(
                           labelText: l10n.profileFriendGroup,
-                          border: const OutlineInputBorder(),
                         ),
                         items: [
                           for (final group in preparation!.groups)

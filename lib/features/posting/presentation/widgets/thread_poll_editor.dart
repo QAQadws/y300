@@ -144,7 +144,6 @@ class ThreadPollEditor extends StatelessWidget {
                       onChanged: (value) => _updateOption(i, value),
                       decoration: InputDecoration(
                         hintText: l10n.postingPollOption(i + 1),
-                        border: const OutlineInputBorder(),
                         isDense: true,
                       ),
                     ),
@@ -275,11 +274,7 @@ class _NumberField extends StatelessWidget {
       initialValue: initial.toString(),
       keyboardType: const TextInputType.numberWithOptions(decimal: false),
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-        isDense: true,
-      ),
+      decoration: InputDecoration(labelText: label, isDense: true),
       onChanged: (value) {
         final parsed = int.tryParse(value);
         if (parsed == null) return;

@@ -132,7 +132,6 @@ class _ThreadPostRateSheetState extends State<ThreadPostRateSheet> {
               maxLines: 3,
               decoration: InputDecoration(
                 labelText: l10n.threadRatingReasonHint,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (value) {
                 if (_selectedDisplayReason != value) {
@@ -252,10 +251,7 @@ class _ThreadPostCommentSheetState extends State<ThreadPostCommentSheet> {
               minLines: 2,
               maxLines: 5,
               maxLength: maxLength,
-              decoration: InputDecoration(
-                labelText: l10n.threadCommentContent,
-                border: const OutlineInputBorder(),
-              ),
+              decoration: InputDecoration(labelText: l10n.threadCommentContent),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 8),

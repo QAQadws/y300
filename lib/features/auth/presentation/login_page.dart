@@ -26,17 +26,13 @@ class LoginPage extends ConsumerWidget {
             decoration: InputDecoration(
               labelText: l10n.authUsername,
               hintText: l10n.authUsernameHint,
-              border: const OutlineInputBorder(),
             ),
             onChanged: controller.updateUsername,
           ),
           const SizedBox(height: 12),
           TextField(
             key: const Key('login-password-field'),
-            decoration: InputDecoration(
-              labelText: l10n.authPassword,
-              border: const OutlineInputBorder(),
-            ),
+            decoration: InputDecoration(labelText: l10n.authPassword),
             obscureText: true,
             onChanged: controller.updatePassword,
           ),
