@@ -6,8 +6,10 @@ import 'package:y300/features/composer_shared/domain/models/composer_unused_imag
 import 'package:y300/features/composer_shared/presentation/controllers/composer_unused_image_management_controller.dart';
 import 'package:y300/features/composer_shared/presentation/widgets/composer_image_delete_button.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_media_loading_style.dart';
 import 'package:y300/shared/widgets/image_first_frame_transition.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 class ComposerUnusedImageManagementPage extends ConsumerWidget {
   const ComposerUnusedImageManagementPage({super.key});
@@ -22,10 +24,14 @@ class ComposerUnusedImageManagementPage extends ConsumerWidget {
     return Scaffold(
       key: const Key('composer-unused-image-management-page'),
       appBar: AppBar(
-        title: Text(AppLocalizations.of(context).unusedImagesPageTitle),
+        title: AppBarScrollToTopTitle(
+          child: Text(AppLocalizations.of(context).unusedImagesPageTitle),
+        ),
       ),
       body: asyncState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const DelayedLoadingView(
+          child: Center(child: CircularProgressIndicator()),
+        ),
         error: (_, _) => _UnusedImagesLoadError(
           onRetry: () => ref
               .read(composerUnusedImageManagementControllerProvider.notifier)

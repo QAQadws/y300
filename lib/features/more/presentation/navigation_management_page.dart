@@ -8,6 +8,7 @@ import 'package:y300/app/navigation/main_navigation_settings_controller.dart';
 import 'package:y300/app/navigation/main_shell_destination_presentation.dart';
 import 'package:y300/features/more/presentation/more_text_resolver.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/transient_feedback.dart';
 
 class NavigationManagementPage extends ConsumerWidget {
@@ -39,7 +40,9 @@ class NavigationManagementPage extends ConsumerWidget {
         ],
       ),
       body: asyncState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const DelayedLoadingView(
+          child: Center(child: CircularProgressIndicator()),
+        ),
         error: (_, _) => Center(
           child: FilledButton.icon(
             key: const Key('navigation-management-load-retry'),

@@ -10,6 +10,7 @@ import 'package:y300/features/more/presentation/more_text_resolver.dart';
 import 'package:y300/features/storage/domain/storage_root_migration.dart';
 import 'package:y300/features/storage/presentation/storage_root_migration_controller.dart';
 import 'package:y300/l10n/app_localizations.dart';
+import 'package:y300/shared/widgets/delayed_loading_status.dart';
 
 class DataStorageSheet extends ConsumerWidget {
   const DataStorageSheet({super.key});
@@ -36,7 +37,9 @@ class DataStorageSheet extends ConsumerWidget {
           // 抽屉按内容收缩，加载态用固定高度避免撑满全屏。
           loading: () => const SizedBox(
             height: 96,
-            child: Center(child: CircularProgressIndicator()),
+            child: DelayedLoadingView(
+              child: Center(child: CircularProgressIndicator()),
+            ),
           ),
           error: (error, _) => Padding(
             padding: const EdgeInsets.all(24),

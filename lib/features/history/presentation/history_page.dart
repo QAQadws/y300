@@ -15,6 +15,7 @@ import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/inline_search_app_bar.dart';
 import 'package:y300/shared/widgets/navigation/navigation_dock_insets.dart';
+import 'package:y300/shared/widgets/scroll_to_top.dart';
 
 typedef HistoryEntryOpenCallback = Future<HistoryOpenResult> Function(
   BuildContext context,
@@ -147,7 +148,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       );
     }
     return AppBar(
-      title: Text(l10n.historyTitle),
+      title: AppBarScrollToTopTitle(child: Text(l10n.historyTitle)),
       actions: [
         IconButton(
           key: const Key('history-search-button'),
