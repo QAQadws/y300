@@ -8,7 +8,7 @@ import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
 import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_native_surface.dart';
-import 'package:y300/shared/widgets/native_page_dropdown_button.dart';
+import 'package:y300/shared/widgets/native_pagination_bar.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/shared/widgets/scroll_to_top.dart';
 
@@ -104,7 +104,6 @@ class YamiboTagThreadPage extends ConsumerWidget {
                       data: data,
                       capabilities: state.capabilities,
                       isLoading: state.isLoadingPage,
-                      palette: palette,
                       onSelectPage: controller.loadPage,
                     ),
                   ],
@@ -574,18 +573,17 @@ class _TagPager extends StatelessWidget {
     required this.data,
     required this.capabilities,
     required this.isLoading,
-    required this.palette,
     required this.onSelectPage,
   });
 
   final ForumTagDirectoryData data;
   final ForumTagDirectoryReadCapabilities? capabilities;
   final bool isLoading;
-  final ForumDisplayThemePalette palette;
   final ValueChanged<int> onSelectPage;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final currentPage = data.pagination.currentPage;
     final lastPage = data.pagination.totalPages;
     final supportsDirection =
@@ -600,76 +598,26 @@ class _TagPager extends StatelessWidget {
     if (!canLoadPrevious && !hasMore && !hasPageChoices && !isLoading) {
       return const SizedBox(height: 8);
     }
-    return Padding(
+    return NativePaginationBar(
       key: const Key('yamibo-tag-pager'),
       padding: const EdgeInsets.only(top: 2),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          TextButton(
-            key: const Key('yamibo-tag-previous-page-button'),
-            onPressed: !canLoadPrevious || isLoading
-                ? null
-                : () => onSelectPage(currentPage - 1),
-            style: _tagPageButtonStyle(context, palette),
-            child: Text(AppLocalizations.of(context).commonPreviousPage),
-          ),
-          NativePageDropdownButton(
-            buttonKey: const Key('yamibo-tag-current-page-button'),
-            menuKeyPrefix: 'yamibo-tag',
-            currentPage: currentPage,
-            lastPage: lastPage,
-            hasMore: hasMore,
-            enabled: !isLoading,
-            label: AppLocalizations.of(context).commonPage(currentPage),
-            style: _tagPageButtonStyle(context, palette),
-            onSelected: onSelectPage,
-          ),
-          if (isLoading)
-            const SizedBox(
-              width: 64,
-              height: 34,
-              child: Center(
-                child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            )
-          else
-            TextButton(
-              key: const Key('yamibo-tag-next-page-button'),
-              onPressed: !hasMore ? null : () => onSelectPage(currentPage + 1),
-              style: _tagPageButtonStyle(context, palette),
-              child: Text(AppLocalizations.of(context).commonNextPage),
-            ),
-        ],
-      ),
+      currentPage: currentPage,
+      lastPage: lastPage,
+      hasMore: hasMore,
+      canLoadPrevious: canLoadPrevious,
+      isLoading: isLoading,
+      onLoadPrevious: () => onSelectPage(currentPage - 1),
+      onLoadNext: () => onSelectPage(currentPage + 1),
+      onSelectPage: onSelectPage,
+      previousLabel: l10n.commonPreviousPage,
+      currentLabel: l10n.commonPage(currentPage),
+      nextLabel: l10n.commonNextPage,
+      previousButtonKey: const Key('yamibo-tag-previous-page-button'),
+      currentPageButtonKey: const Key('yamibo-tag-current-page-button'),
+      nextButtonKey: const Key('yamibo-tag-next-page-button'),
+      menuKeyPrefix: 'yamibo-tag',
     );
   }
-}
-
-ButtonStyle _tagPageButtonStyle(
-  BuildContext context,
-  ForumDisplayThemePalette palette,
-) {
-  return TextButton.styleFrom(
-    backgroundColor: palette.surfaceContainerHigh.withValues(alpha: 0.42),
-    disabledBackgroundColor: palette.surfaceContainerHigh.withValues(
-      alpha: 0.42,
-    ),
-    foregroundColor: palette.muted,
-    disabledForegroundColor: palette.disabledText,
-    padding: const EdgeInsets.symmetric(horizontal: 14),
-    minimumSize: const Size(0, 34),
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: Theme.of(context).textTheme.labelMedium
-        ?.copyWith(fontWeight: FontWeight.w700),
-  );
 }
 
 class _InlineError extends StatelessWidget {
