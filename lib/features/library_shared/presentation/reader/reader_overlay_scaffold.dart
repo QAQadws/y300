@@ -11,6 +11,9 @@ class ReaderOverlayController extends ChangeNotifier {
   _ReaderOverlayScaffoldState? _state;
 
   bool get isMenuVisible => _state?._isMenuVisible ?? _isMenuVisible;
+  Animation<double> get menuAnimation =>
+      _state?._menuAnimation ??
+      (_isMenuVisible ? kAlwaysCompleteAnimation : kAlwaysDismissedAnimation);
 
   void showMenu() {
     final state = _state;
@@ -73,7 +76,7 @@ class ReaderOverlayScaffold extends StatefulWidget {
   const ReaderOverlayScaffold({
     super.key,
     required this.topBar,
-    required this.bottomBar,
+    this.bottomBar,
     required this.child,
     this.controller,
     this.onLeftTap,
@@ -88,7 +91,9 @@ class ReaderOverlayScaffold extends StatefulWidget {
   });
 
   final ReaderTopBarConfig topBar;
-  final ReaderBottomBarConfig bottomBar;
+
+  /// Omit this when the page hosts its menu in Scaffold.bottomNavigationBar.
+  final ReaderBottomBarConfig? bottomBar;
   final Widget child;
   final ReaderOverlayController? controller;
   final VoidCallback? onLeftTap;
@@ -108,6 +113,7 @@ class ReaderOverlayScaffold extends StatefulWidget {
 class _ReaderOverlayScaffoldState extends State<ReaderOverlayScaffold>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animationController;
+  late final Animation<double> _menuAnimation;
   late final Animation<Offset> _topSlideAnimation;
   late final Animation<Offset> _bottomSlideAnimation;
   late bool _isMenuVisible;
@@ -123,18 +129,17 @@ class _ReaderOverlayScaffoldState extends State<ReaderOverlayScaffold>
       duration: widget.animationDuration,
       value: _isMenuVisible ? 1 : 0,
     );
-    final curve = CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeOutCubic,
+    _menuAnimation = _animationController.drive(
+      CurveTween(curve: Curves.easeOutCubic),
     );
     _topSlideAnimation = Tween<Offset>(
       begin: const Offset(0, -1),
       end: Offset.zero,
-    ).animate(curve);
+    ).animate(_menuAnimation);
     _bottomSlideAnimation = Tween<Offset>(
       begin: const Offset(0, 1),
       end: Offset.zero,
-    ).animate(curve);
+    ).animate(_menuAnimation);
     widget.controller?._attach(this);
   }
 
@@ -188,20 +193,21 @@ class _ReaderOverlayScaffoldState extends State<ReaderOverlayScaffold>
             ),
           ),
         ),
-        Positioned(
-          key: const Key('shared-reader-bottom-overlay'),
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: IgnorePointer(
-            key: const Key('shared-reader-bottom-overlay-hit-test-gate'),
-            ignoring: !_isMenuVisible,
-            child: SlideTransition(
-              position: _bottomSlideAnimation,
-              child: ReaderBottomOverlayPanel(config: widget.bottomBar),
+        if (widget.bottomBar case final bottomBar?)
+          Positioned(
+            key: const Key('shared-reader-bottom-overlay'),
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              key: const Key('shared-reader-bottom-overlay-hit-test-gate'),
+              ignoring: !_isMenuVisible,
+              child: SlideTransition(
+                position: _bottomSlideAnimation,
+                child: ReaderBottomOverlayPanel(config: bottomBar),
+              ),
             ),
           ),
-        ),
       ],
     );
   }

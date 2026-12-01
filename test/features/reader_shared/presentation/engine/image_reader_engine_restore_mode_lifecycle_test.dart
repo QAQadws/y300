@@ -56,7 +56,7 @@ void main() {
     expect(recorder.restoreCompleted, isEmpty);
     final progress = tester
         .widget<ReaderOverlayScaffold>(find.byType(ReaderOverlayScaffold))
-        .bottomBar
+        .bottomBar!
         .progress!;
     progress.onChangeStart?.call(2);
     progress.onChanged(2);

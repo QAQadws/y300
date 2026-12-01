@@ -186,6 +186,26 @@ void main() {
     expect(tester.getRect(_button).bottom, lessThanOrEqualTo(snackTop - 28));
   });
 
+  testWidgets('floating feedback only clears the dock while it is visible', (
+    tester,
+  ) async {
+    final h = await _pump(tester, padding: const EdgeInsets.only(bottom: 20));
+    ScaffoldMessenger.of(tester.element(_button)).showSnackBar(
+      const SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text('fixture'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final snackBar = find.byType(SnackBar);
+    expect(tester.getRect(snackBar).bottom, tester.getRect(_button).top);
+
+    h.hasContent.value = false;
+    await tester.pumpAndSettle();
+    expect(_button, findsNothing);
+    expect(tester.getRect(snackBar).bottom, 600 - 20);
+  });
+
   testWidgets('viewport change cancels an active drag and redocks safely', (
     tester,
   ) async {
@@ -429,15 +449,12 @@ class _Harness {
                 ),
                 floatingActionButtonAnimator:
                     FloatingActionButtonAnimator.noAnimation,
-                floatingActionButton: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: ThreadDetailQuickScrollDock(
-                    key: ValueKey(page.value),
-                    coordinator: coordinator,
-                    hasContent: hasContent.value,
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black,
-                  ),
+                floatingActionButton: ThreadDetailQuickScrollDock(
+                  key: ValueKey(page.value),
+                  coordinator: coordinator,
+                  hasContent: hasContent.value,
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
                 ),
               );
             },

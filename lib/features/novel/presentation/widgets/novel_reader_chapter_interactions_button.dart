@@ -30,19 +30,22 @@ class NovelReaderChapterInteractionsButton extends StatelessWidget {
     final label = busy
         ? l10n.novelOpeningChapterInteractions
         : l10n.novelViewChapterInteractionsSemantics;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 160);
     final canActivate = visible && !busy;
-    // Retarget the fade on one mounted button when scrolling crosses the
-    // visibility boundary again before the animation settles.
     return IgnorePointer(
       ignoring: !visible,
       child: ExcludeSemantics(
         excluding: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1 : 0,
-          duration: duration,
+        // Retarget a single button during quick scroll reversals. Once the
+        // fade completes, the hidden FAB stops displacing floating SnackBars.
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: visible ? 1 : 0),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 160),
+          builder: (context, opacity, child) => Offstage(
+            offstage: !visible && opacity == 0,
+            child: Opacity(opacity: opacity, child: child),
+          ),
           child: Listener(
             key: surfaceKey,
             onPointerDown: (_) => onPointerDown?.call(),

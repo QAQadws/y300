@@ -2985,11 +2985,15 @@ void main() {
     final page = tester.element(
       find.byKey(const Key('novel-reader-paged-page-session')),
     );
+    final pageSize = page.size;
+    final pagePadding = MediaQuery.paddingOf(page);
     final indicator = tester
         .widget<Text>(find.byKey(const Key('novel-reader-page-indicator-text')))
         .data;
 
     await _showReaderMenu(tester);
+    expect(page.size, pageSize);
+    expect(MediaQuery.paddingOf(page), pagePadding);
     await tester.tap(
       find.byKey(const Key('shared-reader-bottom-action-display')),
     );
@@ -3695,6 +3699,102 @@ void main() {
       contains('episode-bookmark:novel:49:100:5001'),
     );
   });
+
+  testWidgets(
+    'reader feedback follows the menu, safe area and chapter button',
+    (tester) async {
+      const safeBottom = 24.0;
+      final padding = FakeViewPadding(
+        bottom: safeBottom * tester.view.devicePixelRatio,
+      );
+      tester.view.padding = padding;
+      tester.view.viewPadding = padding;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      await tester.pumpWidget(
+        _buildReaderApp(
+          repository: _FakeNovelRepository(
+            firstParagraphs: List.generate(40, (i) => '第 $i 段正文。'),
+          ),
+          theme: AppTheme.light(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = find.byKey(const Key('novel-reader-paragraph-list'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)),
+          )
+          .position;
+      position.jumpTo(64);
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(list);
+      final offset = position.pixels;
+
+      await _showReaderMenu(tester);
+      await tester.tap(
+        find.byKey(const Key('shared-reader-top-action-bookmark')),
+      );
+      await tester.pumpAndSettle();
+      final feedback = find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.byType(Material),
+      );
+      final menu = find.byKey(const Key('shared-reader-bottom-overlay-panel'));
+      expect(
+        tester.getBottomLeft(feedback).dy,
+        closeTo(tester.getTopLeft(menu).dy - 10, 0.01),
+      );
+      expect(tester.getRect(list), viewport);
+      expect(position.pixels, offset);
+
+      final screenBottom = tester.getBottomLeft(find.byType(Scaffold)).dy;
+      final topBar = find.byKey(const Key('shared-reader-top-overlay-bar'));
+      final overlay = tester
+          .widget<ReaderOverlayScaffold>(find.byType(ReaderOverlayScaffold))
+          .controller!;
+      void expectMenusInSync() {
+        final top = tester.getRect(topBar);
+        final bottom = tester.getRect(menu);
+        final topFraction = top.bottom / top.height;
+        final bottomFraction = (screenBottom - bottom.top) / bottom.height;
+        expect(topFraction, inExclusiveRange(0, 1));
+        expect(bottomFraction, closeTo(topFraction, 0.001));
+        expect(
+          tester.getBottomLeft(feedback).dy,
+          closeTo(bottom.top - 10, 0.01),
+        );
+      }
+
+      overlay.hideMenu();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expectMenusInSync();
+      overlay.showMenu();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 30));
+      expectMenusInSync();
+      overlay.hideMenu();
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(feedback).dy,
+        closeTo(screenBottom - safeBottom - 10, 0.01),
+      );
+      expect(tester.getRect(list), viewport);
+      expect(position.pixels, offset);
+
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      final button = find.byKey(
+        const Key('novel-reader-chapter-interactions-button'),
+      );
+      expect(button.hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(feedback).dy,
+        closeTo(tester.getTopLeft(button).dy - 10, 0.01),
+      );
+    },
+  );
 
   testWidgets('NovelReaderPage catalog shows bookmark badge', (tester) async {
     final repository = _FakeNovelRepository.threeEpisodes();

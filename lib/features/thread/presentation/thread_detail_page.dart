@@ -608,15 +608,12 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
           ),
         ),
       ),
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: ThreadDetailQuickScrollDock(
-          coordinator: _quickScrollCoordinator,
-          hasContent:
-              state.posts.isNotEmpty && (!deferEntry || _entryContentReady),
-          backgroundColor: palette.cardElevated,
-          foregroundColor: palette.title,
-        ),
+      floatingActionButton: ThreadDetailQuickScrollDock(
+        coordinator: _quickScrollCoordinator,
+        hasContent:
+            state.posts.isNotEmpty && (!deferEntry || _entryContentReady),
+        backgroundColor: palette.cardElevated,
+        foregroundColor: palette.title,
       ),
       floatingActionButtonLocation: ThreadQuickScrollDockLocation(
         quickScrollSide,

@@ -10,6 +10,13 @@ final class ThreadQuickScrollDockLocation extends StandardFabLocation
 
   final ThreadQuickScrollDockSide side;
 
+  // Position the button without giving a hidden dock any Scaffold layout size.
+  @override
+  double getOffsetY(
+    ScaffoldPrelayoutGeometry scaffoldGeometry,
+    double adjustment,
+  ) => super.getOffsetY(scaffoldGeometry, adjustment) - 12;
+
   @override
   double getOffsetX(
     ScaffoldPrelayoutGeometry scaffoldGeometry,
