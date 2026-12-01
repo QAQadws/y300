@@ -191,6 +191,10 @@ void main() {
       'auth_token=keep_me_private',
     );
     await prefs.setString(
+      TechnicalStorageKeys.clipboardLastHandledTargetV1,
+      'source-device-fingerprint',
+    );
+    await prefs.setString(
       PreferenceKeyNames.downloadStorageDirectory,
       '/current-device/downloads',
     );
@@ -219,6 +223,10 @@ void main() {
     await prefs.setString(
       TechnicalStorageKeys.networkCookiesV1,
       'new_device_cookie=must_survive',
+    );
+    await prefs.setString(
+      TechnicalStorageKeys.clipboardLastHandledTargetV1,
+      'current-device-fingerprint',
     );
     await prefs.setString(
       PreferenceKeyNames.downloadStorageDirectory,
@@ -273,6 +281,10 @@ void main() {
     expect(
       prefs.getString(TechnicalStorageKeys.networkCookiesV1),
       'new_device_cookie=must_survive',
+    );
+    expect(
+      prefs.getString(TechnicalStorageKeys.clipboardLastHandledTargetV1),
+      'current-device-fingerprint',
     );
     expect(
       prefs.getString(PreferenceKeyNames.downloadStorageDirectory),

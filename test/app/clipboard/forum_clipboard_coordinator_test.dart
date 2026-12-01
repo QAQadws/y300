@@ -1,11 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:y300/app/clipboard/forum_clipboard_coordinator.dart';
 import 'package:y300/app/clipboard/forum_clipboard_link_policy.dart';
 import 'package:y300/core/clipboard/self_copy_fingerprint_registry.dart';
+import 'package:y300/core/config/technical_storage_keys.dart';
+import 'package:y300/core/preferences/preferences_store.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const url = 'https://bbs.yamibo.com/thread-123-1-1.html';
   const other = 'https://bbs.yamibo.com/thread-124-1-1.html';
 
@@ -287,27 +292,36 @@ void main() {
     }
 
     test(
-      'twenty handled fingerprints form an LRU across eligibility rebuilds',
+      'only the last handled target is suppressed across restarts',
       () async {
-        final fixture = _Fixture();
-        for (var index = 0; index < 20; index++) {
-          final candidate = await fixture.show(_url(index));
-          fixture.coordinator.dismiss(candidate);
-        }
-        fixture.eligibility(available: false);
-        fixture.eligibility();
-        fixture.coordinator.requestCheck();
-        await fixture.complete(20, _url(0));
-        expect(fixture.coordinator.candidate, isNull);
-        final latest = await fixture.show(_url(20));
-        fixture.coordinator.dismiss(latest);
-        fixture.coordinator.requestCheck();
-        await fixture.complete(22, _url(1));
-        expect(fixture.coordinator.candidate?.url, _url(1));
-        fixture.coordinator.dismiss(fixture.coordinator.candidate!);
-        fixture.coordinator.requestCheck();
-        await fixture.complete(23, _url(0));
-        expect(fixture.coordinator.candidate, isNull);
+        final first = _Fixture();
+        final candidate = await first.show('shared text: $url');
+        first.coordinator.markShown(candidate);
+        first.coordinator.takeForOpen(candidate);
+        await _flush();
+        final preferences = await SharedPreferences.getInstance();
+        const key = TechnicalStorageKeys.clipboardLastHandledTargetV1;
+        expect(preferences.getKeys(), {key});
+        expect(preferences.getString(key), candidate.fingerprint);
+        expect(candidate.fingerprint, matches(RegExp(r'^[0-9a-f]{64}$')));
+        first.coordinator.dispose();
+
+        final restarted = _Fixture();
+        restarted.eligibility();
+        restarted.coordinator.requestCheck();
+        await restarted.complete(
+          0,
+          'https://bbs.yamibo.com/forum.php?mod=viewthread&tid=123',
+        );
+        expect(restarted.coordinator.candidate, isNull);
+
+        final next = await restarted.show(other);
+        restarted.coordinator.markShown(next);
+        restarted.coordinator.dismiss(next);
+        final copiedAgain = await restarted.show(url);
+        expect(copiedAgain.fingerprint, candidate.fingerprint);
+        // This new candidate has only been identified, not shown yet.
+        expect(preferences.getString(key), next.fingerprint);
       },
     );
 
@@ -327,23 +341,8 @@ void main() {
         expect(fixture.coordinator.candidate, isNull);
       },
     );
-
-    test('history capacity must be positive', () {
-      expect(
-        () => ForumClipboardCoordinator(
-          readText: () async => null,
-          selfCopyRegistry: SelfCopyFingerprintRegistry(),
-          onChanged: (_) {},
-          historyCapacity: 0,
-        ),
-        throwsArgumentError,
-      );
-    });
   });
 }
-
-String _url(int index) =>
-    'https://bbs.yamibo.com/thread-${1000 + index}-1-1.html';
 
 Future<void> _flush() => Future<void>.delayed(Duration.zero);
 
@@ -358,6 +357,7 @@ final class _Fixture {
         return read.future.whenComplete(() => activeReads--);
       },
       selfCopyRegistry: registry,
+      preferences: SharedPreferencesStore(),
       onChanged: changes.add,
     );
     addTearDown(coordinator.dispose);

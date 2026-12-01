@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 import 'package:y300/app/clipboard/forum_clipboard_link_host.dart';
 import 'package:y300/app/clipboard/forum_clipboard_runtime.dart';
@@ -32,6 +33,7 @@ import '../../test_support/localized_test_app.dart';
 enum _Entry { plainText, selectedText, clipboard }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const thread = 'https://bbs.yamibo.com/thread-123-7-1.html';
   const floor =
       'https://bbs.yamibo.com/forum.php?mod=redirect&goto=findpost&ptid=123&pid=456';

@@ -6,6 +6,8 @@
 abstract final class TechnicalStorageKeys {
   static const String accountDisplayUidV1Prefix = 'profile.display_uid.v1.';
   static const String networkCookiesV1 = 'network.cookies.v1';
+  static const String clipboardLastHandledTargetV1 =
+      'app.clipboard.last_handled_target.v1';
   static const String forumHomeCacheOwnerV1 = 'forum.home_cache_owner.v1';
   static const String forumHomeStartupSnapshotV1 =
       'forum.home_startup_snapshot.v1';

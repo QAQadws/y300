@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:y300/core/clipboard/self_copy_fingerprint_registry.dart';
+import 'package:y300/core/config/technical_storage_keys.dart';
+import 'package:y300/core/preferences/preference_key.dart';
+import 'package:y300/core/preferences/preferences_store.dart';
 
 import 'forum_clipboard_link_policy.dart';
 
@@ -11,27 +14,26 @@ final class ForumClipboardCoordinator {
     required Future<String?> Function() readText,
     ForumClipboardLinkPolicy policy = const ForumClipboardLinkPolicy(),
     required SelfCopyFingerprintRegistry selfCopyRegistry,
+    required PreferencesStore preferences,
     required void Function(ForumClipboardLinkCandidate?) onChanged,
-    this.historyCapacity = 20,
   }) : _readText = readText,
        _policy = policy,
        _selfCopyRegistry = selfCopyRegistry,
-       _onChanged = onChanged {
-    if (historyCapacity <= 0) {
-      throw ArgumentError.value(
-        historyCapacity,
-        'historyCapacity',
-        'Must be positive',
-      );
-    }
-  }
+       _preferences = preferences,
+       _onChanged = onChanged;
+
+  static const _lastHandledKey = PreferenceKey<String>(
+    TechnicalStorageKeys.clipboardLastHandledTargetV1,
+  );
 
   final Future<String?> Function() _readText;
   final ForumClipboardLinkPolicy _policy;
   final SelfCopyFingerprintRegistry _selfCopyRegistry;
+  final PreferencesStore _preferences;
   final void Function(ForumClipboardLinkCandidate?) _onChanged;
-  final int historyCapacity;
-  final Set<String> _handled = {};
+  String? _lastHandled;
+  late final Future<void> _historyReady = _restoreLastHandled();
+  Future<void> _pendingWrite = Future<void>.value();
   ForumClipboardLinkCandidate? _candidate;
   Object? _owner;
   bool _ownerInitialized = false;
@@ -122,11 +124,25 @@ final class ForumClipboardCoordinator {
     _onChanged(candidate);
   }
 
+  Future<void> _restoreLastHandled() async {
+    try {
+      _lastHandled = await _preferences.read(_lastHandledKey);
+    } on Object {
+      // Clipboard suggestions can still work in memory if storage is unavailable.
+    }
+  }
+
   void _remember(String fingerprint) {
-    _handled
-      ..remove(fingerprint)
-      ..add(fingerprint);
-    if (_handled.length > historyCapacity) _handled.remove(_handled.first);
+    if (_lastHandled == fingerprint) return;
+    _lastHandled = fingerprint;
+    // Older writes must finish before a newer target is saved.
+    _pendingWrite = _pendingWrite.then((_) async {
+      try {
+        await _preferences.write(_lastHandledKey, fingerprint);
+      } on Object {
+        // Keep the in-memory fingerprint even when it cannot be saved.
+      }
+    });
   }
 
   void _drain() {
@@ -149,10 +165,8 @@ final class ForumClipboardCoordinator {
           _selfCopyRegistry.containsText(text)) {
         return;
       }
-      if (_handled.contains(candidate.fingerprint)) {
-        _remember(candidate.fingerprint);
-        return;
-      }
+      await _historyReady;
+      if (!current() || _lastHandled == candidate.fingerprint) return;
       _setCandidate(candidate);
     } on Object {
       // Clipboard permissions, focus or plugin failures end this opportunity

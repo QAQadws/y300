@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:y300/core/clipboard/clipboard_providers.dart';
 import 'package:y300/core/clipboard/self_copy_fingerprint_registry.dart';
 import 'package:y300/core/network/yamibo_forum_transport_providers.dart';
+import 'package:y300/core/preferences/preferences_providers.dart';
+import 'package:y300/core/preferences/preferences_store.dart';
 
 import 'forum_clipboard_coordinator.dart';
 import 'forum_clipboard_route_observer.dart';
@@ -21,6 +23,7 @@ final forumClipboardRuntimeProvider = Provider<ForumClipboardRuntime>((ref) {
   final runtime = ForumClipboardRuntime(
     readText: ref.read(clipboardTextReaderProvider).readText,
     selfCopyRegistry: ref.read(clipboardSelfCopyFingerprintRegistryProvider),
+    preferences: ref.read(preferencesStoreProvider),
   );
   final subscription = ref
       .read(yamiboSessionStoreProvider)
@@ -33,16 +36,18 @@ final forumClipboardRuntimeProvider = Provider<ForumClipboardRuntime>((ref) {
   return runtime;
 });
 
-/// Process-owned history survives shell rebuilds. No page/context, clipboard
-/// text or URL is retained beyond the coordinator's current candidate.
+/// Owns clipboard checks across shell rebuilds. Only the last handled target's
+/// fingerprint survives an app restart.
 final class ForumClipboardRuntime extends ChangeNotifier {
   ForumClipboardRuntime({
     required Future<String?> Function() readText,
     required SelfCopyFingerprintRegistry selfCopyRegistry,
+    required PreferencesStore preferences,
   }) {
     coordinator = ForumClipboardCoordinator(
       readText: readText,
       selfCopyRegistry: selfCopyRegistry,
+      preferences: preferences,
       onChanged: (_) => _publish(),
     );
   }

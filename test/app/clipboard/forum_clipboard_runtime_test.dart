@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:y300/app/clipboard/forum_clipboard_runtime.dart';
 import 'package:y300/core/clipboard/self_copy_fingerprint_registry.dart';
+import 'package:y300/core/preferences/preferences_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const url = 'https://bbs.yamibo.com/thread-123-1-1.html';
   const other = 'https://bbs.yamibo.com/thread-124-1-1.html';
 
@@ -189,6 +192,7 @@ final class _Fixture {
         return read.future.whenComplete(() => activeReads--);
       },
       selfCopyRegistry: SelfCopyFingerprintRegistry(),
+      preferences: SharedPreferencesStore(),
     );
     addTearDown(() {
       if (!disposed) runtime.dispose();

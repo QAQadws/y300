@@ -26,6 +26,7 @@ import 'package:y300/l10n/app_localizations.dart';
 import '../../test_support/localized_test_app.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   const url = 'https://bbs.yamibo.com/thread-123-2-1.html';
   const other = 'https://bbs.yamibo.com/thread-124-1-1.html';
   const noticeKey = Key('forum-clipboard-link-notice');
@@ -121,13 +122,13 @@ void main() {
     });
   }
 
-  testWidgets('clipboard detection never waits for preference storage', (
+  testWidgets('unavailable history storage preserves in-memory suppression', (
     tester,
   ) async {
     var loads = 0;
     final fixture = _Fixture(
       preferences: SharedPreferencesStore(
-        loader: () {
+        loader: () async {
           loads++;
           throw StateError('synthetic preference storage unavailable');
         },
@@ -138,9 +139,37 @@ void main() {
     expect(fixture.reader.reads, hasLength(1));
     await fixture.complete(tester, 0, url);
     expect(find.byKey(noticeKey), findsOneWidget);
-    expect(loads, 0);
+    expect(loads, 1);
+    await _swipeClipboardSnackBar(tester);
+    await _lifecycle(tester, AppLifecycleState.paused);
+    await _lifecycle(tester, AppLifecycleState.resumed);
+    await fixture.complete(tester, 1, url);
+    expect(find.byKey(noticeKey), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a delayed history read cannot publish after the host is covered',
+    (tester) async {
+      final storage = Completer<SharedPreferences>();
+      final fixture = _Fixture(
+        preferences: SharedPreferencesStore(loader: () => storage.future),
+      );
+      await fixture.mount(tester);
+      await fixture.complete(tester, 0, url);
+      expect(find.byKey(noticeKey), findsNothing);
+      fixture.allowPrompt = false;
+      await fixture.pump(tester);
+      storage.complete(await SharedPreferences.getInstance());
+      await tester.pumpAndSettle();
+      expect(fixture.runtime.coordinator.candidate, isNull);
+      fixture.allowPrompt = true;
+      await fixture.pump(tester);
+      await fixture.complete(tester, 1, other);
+      expect(fixture.runtime.coordinator.candidate?.url, other);
+      expect(find.byKey(noticeKey), findsOneWidget);
+    },
+  );
 
   testWidgets('WAF and update gates postpone initial clipboard work', (
     tester,
