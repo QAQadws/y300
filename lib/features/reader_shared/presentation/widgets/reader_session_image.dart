@@ -55,91 +55,111 @@ class ReaderSessionImage extends StatefulWidget {
 class _ReaderSessionImageState extends State<ReaderSessionImage> {
   static const Duration _retryIndicatorDelay = Duration(milliseconds: 300);
 
-  int? _suppressedFailedRetryToken;
+  bool _allowRetryOnNextMount = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.sessionBinding.addListener(_handleSessionChanged);
+  }
 
   @override
   void didUpdateWidget(covariant ReaderSessionImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.sessionBinding != widget.sessionBinding) {
-      _suppressedFailedRetryToken = null;
+      oldWidget.sessionBinding.removeListener(_handleSessionChanged);
+      widget.sessionBinding.addListener(_handleSessionChanged);
+      _allowRetryOnNextMount = false;
       return;
     }
     if (oldWidget.retryToken != widget.retryToken) {
-      final entry = widget.sessionBinding.value;
-      _suppressedFailedRetryToken = entry.hasFailedExplicitRetry
-          ? entry.retryToken
-          : null;
+      final wasDisplayFailed = widget.sessionBinding.value.isDisplayFailed;
+      // Reconcile the external retry trigger into the shared session store
+      // synchronously without re-entrant notifications during widget update.
+      widget.sessionBinding.acceptExternalRetry(notify: false);
+      if (wasDisplayFailed) {
+        _allowRetryOnNextMount = true;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.sessionBinding.removeListener(_handleSessionChanged);
+    super.dispose();
+  }
+
+  void _handleSessionChanged() {
+    if (mounted) {
+      setState(() {});
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ReaderImageSessionEntry>(
-      valueListenable: widget.sessionBinding,
-      builder: (context, entry, child) {
-        if (entry.isRetrying) {
-          return DelayedImageLoadingOverlay(
-            key: ValueKey<String>('reader-session-retrying-${entry.itemId}'),
-            loadIdentity: Object.hash(widget.retryToken, entry.retryToken),
-            isLoading: true,
-            enabled: true,
-            delay: _retryIndicatorDelay,
-            color: widget.loadingIndicatorColor,
-            isLoadActive: (_) =>
-                mounted && widget.sessionBinding.value.isRetrying,
-            child: SizedBox(
-              width: widget.width,
-              height: widget.height,
-              child: widget.placeholder,
-            ),
-          );
-        }
-        if (entry.hasFailedExplicitRetry &&
-            _suppressedFailedRetryToken != entry.retryToken) {
-          return SizedBox(
-            key: ValueKey<String>('reader-session-failed-${entry.itemId}'),
-            width: widget.width,
-            height: widget.height,
-            child: widget.errorPlaceholder ?? widget.placeholder,
-          );
-        }
-        final effectiveRetryToken = entry.retryToken == 0
-            ? widget.retryToken
-            : Object.hash(widget.retryToken, entry.retryToken);
-        return CachedLibraryImage(
-          key: ValueKey<String>('reader-session-image-${entry.itemId}'),
-          request: widget.cacheRequest,
-          preferredLocalPath: entry.localPath,
-          decodeDisplaySize: widget.expectedDisplaySize,
-          fit: widget.fit,
+    final entry = widget.sessionBinding.value;
+    if (entry.isRetrying) {
+      return DelayedImageLoadingOverlay(
+        key: ValueKey<String>('reader-session-retrying-${entry.itemId}'),
+        loadIdentity: Object.hash(widget.retryToken, entry.retryToken),
+        isLoading: true,
+        enabled: true,
+        delay: _retryIndicatorDelay,
+        color: widget.loadingIndicatorColor,
+        isLoadActive: (_) => mounted && widget.sessionBinding.value.isRetrying,
+        child: SizedBox(
           width: widget.width,
           height: widget.height,
-          placeholder: widget.placeholder,
-          errorPlaceholder: widget.errorPlaceholder,
-          referer: widget.imageReferer,
-          onImageResolved: widget.onImageResolved,
-          onFirstFrameRendered: (_) {
-            final binding = widget.sessionBinding;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted || widget.sessionBinding != binding) {
-                return;
-              }
-              binding.markDisplayRendered();
-            });
-          },
-          onImageFailed: () {
-            widget.sessionBinding.markDisplayFailed();
-            widget.onImageFailed?.call();
-          },
-          onLocalPathResolved: widget.sessionBinding.promoteLocalPath,
-          imageProviderOverride: widget.imageProviderOverride,
-          remoteImageProviderOverride: widget.remoteImageProviderOverride,
-          retryToken: effectiveRetryToken,
-          showDelayedLoadingIndicator: true,
-          loadingIndicatorColor: widget.loadingIndicatorColor,
-          remoteDisplayPolicy: CachedImageRemoteDisplayPolicy.afterCacheWrite,
-        );
+          child: widget.placeholder,
+        ),
+      );
+    }
+    if (entry.isDisplayFailed) {
+      return SizedBox(
+        key: ValueKey<String>('reader-session-failed-${entry.itemId}'),
+        width: widget.width,
+        height: widget.height,
+        child: widget.errorPlaceholder ?? widget.placeholder,
+      );
+    }
+    final allowRetryOnInit = _allowRetryOnNextMount;
+    _allowRetryOnNextMount = false;
+    final effectiveRetryToken = entry.retryToken == 0
+        ? widget.retryToken
+        : Object.hash(widget.retryToken, entry.retryToken);
+    return CachedLibraryImage(
+      key: ValueKey<String>('reader-session-image-${entry.itemId}'),
+      request: widget.cacheRequest,
+      preferredLocalPath: entry.localPath,
+      decodeDisplaySize: widget.expectedDisplaySize,
+      fit: widget.fit,
+      width: widget.width,
+      height: widget.height,
+      placeholder: widget.placeholder,
+      errorPlaceholder: widget.errorPlaceholder,
+      referer: widget.imageReferer,
+      onImageResolved: widget.onImageResolved,
+      onFirstFrameRendered: (_) {
+        final binding = widget.sessionBinding;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || widget.sessionBinding != binding) {
+            return;
+          }
+          binding.markDisplayRendered();
+        });
       },
+      onImageFailed: () {
+        widget.sessionBinding.markDisplayFailed();
+        widget.onImageFailed?.call();
+      },
+      onLocalPathResolved: widget.sessionBinding.promoteLocalPath,
+      imageProviderOverride: widget.imageProviderOverride,
+      remoteImageProviderOverride: widget.remoteImageProviderOverride,
+      retryToken: effectiveRetryToken,
+      allowRetryOnInit: allowRetryOnInit,
+      showDelayedLoadingIndicator: true,
+      loadingIndicatorColor: widget.loadingIndicatorColor,
+      remoteDisplayPolicy: CachedImageRemoteDisplayPolicy.afterCacheWrite,
     );
   }
 }

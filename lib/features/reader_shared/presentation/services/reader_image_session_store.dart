@@ -19,7 +19,7 @@ class ReaderImageSessionEntry {
     this.decoded = false,
     this.failureReason,
     this.retryToken = 0,
-    this.lastFailedRetryToken = 0,
+    this.displayFailed = false,
   });
 
   final String readerOwnerId;
@@ -33,17 +33,19 @@ class ReaderImageSessionEntry {
   final bool decoded;
   final String? failureReason;
   final int retryToken;
-  final int lastFailedRetryToken;
+
+  /// Whether this image is in a confirmed display-level failure state for the
+  /// current [retryToken] (either from display failure or a failed retry).
+  final bool displayFailed;
 
   bool get isRetrying => status == ReaderImageSessionStatus.retrying;
 
   bool get isFailed => status == ReaderImageSessionStatus.failed;
 
-  bool get hasFailedExplicitRetry =>
+  bool get isDisplayFailed =>
       status == ReaderImageSessionStatus.failed &&
-      localPath == null &&
-      lastFailedRetryToken > 0 &&
-      lastFailedRetryToken == retryToken;
+      displayFailed &&
+      localPath == null;
 
   ReaderImageSessionEntry copyWith({
     String? localPath,
@@ -53,7 +55,7 @@ class ReaderImageSessionEntry {
     String? failureReason,
     bool clearFailureReason = false,
     int? retryToken,
-    int? lastFailedRetryToken,
+    bool? displayFailed,
   }) {
     return ReaderImageSessionEntry(
       readerOwnerId: readerOwnerId,
@@ -69,7 +71,7 @@ class ReaderImageSessionEntry {
           ? null
           : (failureReason ?? this.failureReason),
       retryToken: retryToken ?? this.retryToken,
-      lastFailedRetryToken: lastFailedRetryToken ?? this.lastFailedRetryToken,
+      displayFailed: displayFailed ?? this.displayFailed,
     );
   }
 }
@@ -78,12 +80,12 @@ class ReaderImageSessionBinding
     implements ValueListenable<ReaderImageSessionEntry> {
   const ReaderImageSessionBinding._({
     required ReaderImageSessionStore store,
-    required ValueNotifier<ReaderImageSessionEntry> notifier,
+    required _SessionEntryNotifier notifier,
   }) : _store = store,
        _notifier = notifier;
 
   final ReaderImageSessionStore _store;
-  final ValueNotifier<ReaderImageSessionEntry> _notifier;
+  final _SessionEntryNotifier _notifier;
 
   @override
   ReaderImageSessionEntry get value => _notifier.value;
@@ -117,6 +119,15 @@ class ReaderImageSessionBinding
       readerOwnerId: value.readerOwnerId,
       itemId: value.itemId,
       generation: value.generation,
+    );
+  }
+
+  bool acceptExternalRetry({bool notify = true}) {
+    return _store.acceptExternalRetry(
+      readerOwnerId: value.readerOwnerId,
+      itemId: value.itemId,
+      generation: value.generation,
+      notify: notify,
     );
   }
 }
@@ -173,6 +184,7 @@ class ReaderImageSessionStore {
       slot.notifier.value = slot.notifier.value.copyWith(
         localPath: normalizedPath,
         status: ReaderImageSessionStatus.diskReady,
+        displayFailed: false,
         clearFailureReason: true,
       );
     }
@@ -204,7 +216,7 @@ class ReaderImageSessionStore {
           status: ReaderImageSessionStatus.failed,
           decoded: false,
           failureReason: result.failureReason,
-          lastFailedRetryToken: current.retryToken,
+          displayFailed: true,
         );
         return true;
       }
@@ -235,11 +247,13 @@ class ReaderImageSessionStore {
       localPath: localPath,
       status: status,
       decoded: decoded,
+      displayFailed: false,
       clearFailureReason: true,
     );
     if (next.localPath == current.localPath &&
         next.status == current.status &&
         next.decoded == current.decoded &&
+        next.displayFailed == current.displayFailed &&
         next.failureReason == current.failureReason) {
       return true;
     }
@@ -266,9 +280,47 @@ class ReaderImageSessionStore {
     slot.notifier.value = current.copyWith(
       status: ReaderImageSessionStatus.retrying,
       decoded: false,
+      displayFailed: false,
       clearFailureReason: true,
       retryToken: current.retryToken + 1,
     );
+    return true;
+  }
+
+  /// Reconciles an external retry trigger (such as comic automatic recovery
+  /// bumping its revision token) into the shared session state.
+  bool acceptExternalRetry({
+    required String readerOwnerId,
+    required String itemId,
+    required int generation,
+    bool notify = true,
+  }) {
+    if (!_isCurrent(readerOwnerId, generation)) {
+      return false;
+    }
+    final slot = _slots[itemId];
+    if (slot == null) {
+      return false;
+    }
+    final current = slot.notifier.value;
+    if (current.isRetrying) {
+      return false;
+    }
+    final next = current.copyWith(
+      status: current.localPath != null
+          ? (current.decoded
+                ? ReaderImageSessionStatus.decoded
+                : ReaderImageSessionStatus.diskReady)
+          : ReaderImageSessionStatus.idle,
+      displayFailed: false,
+      clearFailureReason: true,
+      retryToken: current.retryToken + 1,
+    );
+    if (notify) {
+      slot.notifier.value = next;
+    } else {
+      slot.notifier.setValueSilently(next);
+    }
     return true;
   }
 
@@ -294,7 +346,7 @@ class ReaderImageSessionStore {
       status: ReaderImageSessionStatus.failed,
       decoded: false,
       failureReason: failureReason,
-      lastFailedRetryToken: current.retryToken,
+      displayFailed: true,
     );
     return true;
   }
@@ -316,6 +368,7 @@ class ReaderImageSessionStore {
       return false;
     }
     if (current.status == ReaderImageSessionStatus.failed &&
+        current.displayFailed &&
         current.localPath == null &&
         !current.decoded) {
       return true;
@@ -324,6 +377,7 @@ class ReaderImageSessionStore {
       clearLocalPath: true,
       status: ReaderImageSessionStatus.failed,
       decoded: false,
+      displayFailed: true,
     );
     return true;
   }
@@ -346,12 +400,14 @@ class ReaderImageSessionStore {
     }
     if (current.status == ReaderImageSessionStatus.decoded &&
         current.decoded &&
+        !current.displayFailed &&
         current.failureReason == null) {
       return true;
     }
     slot.notifier.value = current.copyWith(
       status: ReaderImageSessionStatus.decoded,
       decoded: true,
+      displayFailed: false,
       clearFailureReason: true,
     );
     return true;
@@ -391,7 +447,8 @@ class ReaderImageSessionStore {
       return false;
     }
     if (current.localPath == normalizedPath &&
-        current.status != ReaderImageSessionStatus.failed) {
+        current.status != ReaderImageSessionStatus.failed &&
+        !current.displayFailed) {
       return true;
     }
     slot.notifier.value = current.copyWith(
@@ -399,6 +456,7 @@ class ReaderImageSessionStore {
       status: current.decoded
           ? ReaderImageSessionStatus.decoded
           : ReaderImageSessionStatus.diskReady,
+      displayFailed: false,
       clearFailureReason: true,
     );
     return true;
@@ -417,7 +475,7 @@ class ReaderImageSessionStore {
   }
 
   _ReaderImageSessionSlot _createSlot(ContinuousImageItem item) {
-    final notifier = ValueNotifier<ReaderImageSessionEntry>(
+    final notifier = _SessionEntryNotifier(
       ReaderImageSessionEntry(
         readerOwnerId: _readerOwnerId ?? item.ownerId,
         itemId: item.id,
@@ -463,6 +521,28 @@ class _ReaderImageSessionSlot {
     required this.binding,
   });
 
-  final ValueNotifier<ReaderImageSessionEntry> notifier;
+  final _SessionEntryNotifier notifier;
   final ReaderImageSessionBinding binding;
+}
+
+class _SessionEntryNotifier extends ChangeNotifier
+    implements ValueListenable<ReaderImageSessionEntry> {
+  _SessionEntryNotifier(this._value);
+
+  ReaderImageSessionEntry _value;
+
+  @override
+  ReaderImageSessionEntry get value => _value;
+
+  set value(ReaderImageSessionEntry next) {
+    if (_value == next) {
+      return;
+    }
+    _value = next;
+    notifyListeners();
+  }
+
+  void setValueSilently(ReaderImageSessionEntry next) {
+    _value = next;
+  }
 }

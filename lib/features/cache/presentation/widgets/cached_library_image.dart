@@ -43,6 +43,7 @@ class CachedLibraryImage extends ConsumerStatefulWidget {
     this.fadeInOnCacheHit = false,
     this.remoteDisplayPolicy = CachedImageRemoteDisplayPolicy.eager,
     this.retryToken = 0,
+    this.allowRetryOnInit = false,
     this.resourceHandoff,
   });
 
@@ -90,6 +91,9 @@ class CachedLibraryImage extends ConsumerStatefulWidget {
   /// 并透传给 [LibraryCachedImage] 重建解码；失败可能出在其中任一段。
   final int retryToken;
 
+  /// 允许在首次挂载时解除对应请求的失败冷却（用于从失败占位重新挂载的显式/外部重试）。
+  final bool allowRetryOnInit;
+
   /// Optional one-shot file validation from successful preparation. Rejected or
   /// failed handoffs use the ordinary cache flow, including afterCacheWrite.
   final ImageCacheResourceHandoff? resourceHandoff;
@@ -121,20 +125,27 @@ class _CachedLibraryImageState extends ConsumerState<CachedLibraryImage> {
   @override
   void initState() {
     super.initState();
+    if (widget.allowRetryOnInit) {
+      _allowRetryForRequest(widget.request);
+    }
     _restartCacheFlow();
+  }
+
+  void _allowRetryForRequest(ImageCacheRequest? request) {
+    if (request == null) {
+      return;
+    }
+    final service = ref.read(imageCacheServiceProvider);
+    if (service is ImageCacheFailureControl) {
+      (service as ImageCacheFailureControl).allowRetry(request);
+    }
   }
 
   @override
   void didUpdateWidget(covariant CachedLibraryImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.retryToken != widget.retryToken) {
-      final request = widget.request;
-      if (request != null) {
-        final service = ref.read(imageCacheServiceProvider);
-        if (service is ImageCacheFailureControl) {
-          (service as ImageCacheFailureControl).allowRetry(request);
-        }
-      }
+      _allowRetryForRequest(widget.request);
     }
     if (oldWidget.imageProviderOverride != widget.imageProviderOverride ||
         oldWidget.remoteImageProviderOverride !=

@@ -429,7 +429,7 @@ void main() {
       );
       await tester.pump();
       expect(binding.value.status, ReaderImageSessionStatus.failed);
-      expect(binding.value.hasFailedExplicitRetry, isTrue);
+      expect(binding.value.isDisplayFailed, isTrue);
 
       // Retry again -> succeeds and promotes local path.
       capability.beforeRetryGate = null;
