@@ -216,7 +216,26 @@ void main() {
       isFalse,
     );
 
-    // Retry failure returns to failed state and marks explicit retry failure.
+    // Late non-retry preload failure must not abort an active retry.
+    expect(
+      store.applyPreloadResult(
+        readerOwnerId: item.ownerId,
+        itemId: item.id,
+        generation: 1,
+        sourceUrl: item.url,
+        cacheKey: item.cacheKey,
+        kind: ReaderImageSessionPreloadKind.decoded,
+        result: const ForumImagePrecacheResult(
+          success: false,
+          failureReason: 'stale_window_timeout',
+        ),
+        isRetry: false,
+      ),
+      isFalse,
+    );
+    expect(binding.value.isRetrying, isTrue);
+
+    // Explicit retry failure returns to failed state and marks displayFailed.
     expect(
       store.applyPreloadResult(
         readerOwnerId: item.ownerId,
@@ -229,6 +248,7 @@ void main() {
           success: false,
           failureReason: 'timeout',
         ),
+        isRetry: true,
       ),
       isTrue,
     );
@@ -454,6 +474,85 @@ void main() {
       );
       expect(find.byType(Image), findsOneWidget);
       expect(find.byKey(const Key('session-retry-button')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ReaderSessionImage applies external retryToken bumped while row was recycled',
+    (tester) async {
+      final directory = io.Directory.systemTemp.createTempSync(
+        'reader-session-recycled-retry-test-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final localFile = io.File('${directory.path}/page.png')
+        ..writeAsBytesSync(base64Decode(_onePixelPngBase64));
+      final cacheService = _CountingFailingImageCacheService();
+      final store = ReaderImageSessionStore();
+      addTearDown(store.dispose);
+      final item = _item();
+      store.startSession(
+        readerOwnerId: item.ownerId,
+        generation: 1,
+        items: [item],
+      );
+      final binding = store.bindingFor(item);
+      final request = ImageCacheRequest(
+        cacheKey: item.cacheKey,
+        sourceUrl: item.url,
+        ownerType: ImageCacheOwnerType.comic,
+        ownerId: item.ownerId,
+        role: ImageCacheRole.comicPage,
+      );
+
+      Widget buildReaderImage({required int retryToken}) => ProviderScope(
+        overrides: [imageCacheServiceProvider.overrideWithValue(cacheService)],
+        child: LocalizedTestApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              height: 480,
+              child: ReaderSessionImage(
+                sessionBinding: binding,
+                cacheRequest: request,
+                fit: BoxFit.contain,
+                expectedDisplaySize: const Size(320, 480),
+                placeholder: const SizedBox(key: Key('session-placeholder')),
+                errorPlaceholder: ImageRetryPlaceholder(
+                  onRetry: () {},
+                  retryButtonKey: const Key('session-retry-button'),
+                ),
+                retryToken: retryToken,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Initial mount fails -> confirmed display failure.
+      await tester.pumpWidget(buildReaderImage(retryToken: 0));
+      await tester.pumpAndSettle();
+      expect(cacheService.ensureCalls, 1);
+      expect(binding.value.isDisplayFailed, isTrue);
+
+      // Recycle (unmount) before external retryToken advances to 1.
+      await tester.pumpWidget(const LocalizedTestApp(home: SizedBox.shrink()));
+      await tester.pump();
+
+      // Remount with bumped external retryToken -> clears display failure and reloads.
+      cacheService.nextEnsureResult = CachedImageResult(
+        success: true,
+        cacheKey: item.cacheKey,
+        localPath: localFile.path,
+      );
+      await tester.pumpWidget(buildReaderImage(retryToken: 1));
+      await tester.pumpAndSettle();
+
+      expect(cacheService.allowRetryCalls, 1);
+      expect(cacheService.ensureCalls, 2);
+      expect(binding.value.isDisplayFailed, isFalse);
+      expect(binding.value.localPath, localFile.path);
+      expect(find.byType(Image), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

@@ -20,6 +20,7 @@ class ReaderImageSessionEntry {
     this.failureReason,
     this.retryToken = 0,
     this.displayFailed = false,
+    this.lastExternalRetryToken,
   });
 
   final String readerOwnerId;
@@ -37,6 +38,11 @@ class ReaderImageSessionEntry {
   /// Whether this image is in a confirmed display-level failure state for the
   /// current [retryToken] (either from display failure or a failed retry).
   final bool displayFailed;
+
+  /// Last external retry token observed by [ReaderSessionImage], retained in
+  /// the session store so tokens bumped while a row is recycled still apply on
+  /// remount.
+  final int? lastExternalRetryToken;
 
   bool get isRetrying => status == ReaderImageSessionStatus.retrying;
 
@@ -56,6 +62,7 @@ class ReaderImageSessionEntry {
     bool clearFailureReason = false,
     int? retryToken,
     bool? displayFailed,
+    int? lastExternalRetryToken,
   }) {
     return ReaderImageSessionEntry(
       readerOwnerId: readerOwnerId,
@@ -72,6 +79,8 @@ class ReaderImageSessionEntry {
           : (failureReason ?? this.failureReason),
       retryToken: retryToken ?? this.retryToken,
       displayFailed: displayFailed ?? this.displayFailed,
+      lastExternalRetryToken:
+          lastExternalRetryToken ?? this.lastExternalRetryToken,
     );
   }
 }
@@ -122,11 +131,12 @@ class ReaderImageSessionBinding
     );
   }
 
-  bool acceptExternalRetry({bool notify = true}) {
-    return _store.acceptExternalRetry(
+  bool syncExternalRetryToken(int externalRetryToken, {bool notify = true}) {
+    return _store.syncExternalRetryToken(
       readerOwnerId: value.readerOwnerId,
       itemId: value.itemId,
       generation: value.generation,
+      externalRetryToken: externalRetryToken,
       notify: notify,
     );
   }
@@ -199,6 +209,7 @@ class ReaderImageSessionStore {
     required String? cacheKey,
     required ReaderImageSessionPreloadKind kind,
     required ForumImagePrecacheResult result,
+    bool isRetry = false,
   }) {
     if (!_isCurrent(readerOwnerId, generation)) {
       return false;
@@ -211,6 +222,11 @@ class ReaderImageSessionStore {
     final localPath = _normalize(result.localPath);
     if (!result.success) {
       if (current.isRetrying) {
+        if (!isRetry) {
+          // A late failure from an older background preload must not abort an
+          // explicit in-flight retry or flash the retry button prematurely.
+          return false;
+        }
         slot.notifier.value = current.copyWith(
           clearLocalPath: true,
           status: ReaderImageSessionStatus.failed,
@@ -287,12 +303,16 @@ class ReaderImageSessionStore {
     return true;
   }
 
-  /// Reconciles an external retry trigger (such as comic automatic recovery
+  /// Reconciles an external retry token (such as comic automatic recovery
   /// bumping its revision token) into the shared session state.
-  bool acceptExternalRetry({
+  ///
+  /// Returns `true` when the token changed from a previously observed value
+  /// while the entry was in a confirmed display-failure state.
+  bool syncExternalRetryToken({
     required String readerOwnerId,
     required String itemId,
     required int generation,
+    required int externalRetryToken,
     bool notify = true,
   }) {
     if (!_isCurrent(readerOwnerId, generation)) {
@@ -303,9 +323,33 @@ class ReaderImageSessionStore {
       return false;
     }
     final current = slot.notifier.value;
-    if (current.isRetrying) {
+    final previous = current.lastExternalRetryToken;
+    if (previous == null) {
+      final initialized = current.copyWith(
+        lastExternalRetryToken: externalRetryToken,
+      );
+      if (notify) {
+        slot.notifier.value = initialized;
+      } else {
+        slot.notifier.setValueSilently(initialized);
+      }
       return false;
     }
+    if (previous == externalRetryToken) {
+      return false;
+    }
+    if (current.isRetrying) {
+      final updated = current.copyWith(
+        lastExternalRetryToken: externalRetryToken,
+      );
+      if (notify) {
+        slot.notifier.value = updated;
+      } else {
+        slot.notifier.setValueSilently(updated);
+      }
+      return false;
+    }
+    final wasDisplayFailed = current.isDisplayFailed;
     final next = current.copyWith(
       status: current.localPath != null
           ? (current.decoded
@@ -315,13 +359,14 @@ class ReaderImageSessionStore {
       displayFailed: false,
       clearFailureReason: true,
       retryToken: current.retryToken + 1,
+      lastExternalRetryToken: externalRetryToken,
     );
     if (notify) {
       slot.notifier.value = next;
     } else {
       slot.notifier.setValueSilently(next);
     }
-    return true;
+    return wasDisplayFailed;
   }
 
   bool finishRetryFailed({
@@ -411,6 +456,17 @@ class ReaderImageSessionStore {
       clearFailureReason: true,
     );
     return true;
+  }
+
+  bool isItemRetrying({
+    required String readerOwnerId,
+    required String itemId,
+    required int generation,
+  }) {
+    if (!_isCurrent(readerOwnerId, generation)) {
+      return false;
+    }
+    return _slots[itemId]?.notifier.value.isRetrying ?? false;
   }
 
   List<int> failedItemIndices() {

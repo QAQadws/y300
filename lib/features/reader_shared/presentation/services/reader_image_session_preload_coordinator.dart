@@ -408,6 +408,13 @@ class ReaderImageSessionPreloadCoordinator {
             pending.generation == task.generation &&
             _scheduleIdentity(pending.request) == identity,
       );
+      for (final running in _running) {
+        if (running.generation == task.generation &&
+            running.role != _ReaderImagePreparationRole.retry &&
+            _scheduleIdentity(running.request) == identity) {
+          running.workToken.cancel();
+        }
+      }
     }
     if (!_enqueue(task)) {
       if (!completer.isCompleted) {
@@ -453,6 +460,15 @@ class ReaderImageSessionPreloadCoordinator {
       return false;
     }
     if (!task.force && _failedByIdentity.contains(identity)) {
+      return false;
+    }
+    if (!task.force &&
+        (_sessionStore?.isItemRetrying(
+              readerOwnerId: task.request.readerOwnerId,
+              itemId: task.request.itemId,
+              generation: task.generation,
+            ) ??
+            false)) {
       return false;
     }
     final running = _running.where(
@@ -610,6 +626,7 @@ class ReaderImageSessionPreloadCoordinator {
       preparationSink: task.preparationSink,
       elapsed: stopwatch.elapsed,
       cancelled: cancelled,
+      isRetry: task.role == _ReaderImagePreparationRole.retry,
     );
     if (task.completer case final completer? when !completer.isCompleted) {
       completer.complete(event);
@@ -645,6 +662,7 @@ class ReaderImageSessionPreloadCoordinator {
     required ReaderImagePreparationSink? preparationSink,
     required Duration elapsed,
     bool cancelled = false,
+    bool isRetry = false,
   }) {
     final currentGeneration = !_disposed && generation == _generation;
     final applied =
@@ -658,6 +676,7 @@ class ReaderImageSessionPreloadCoordinator {
               cacheKey: request.spec.cacheKey,
               kind: request.kind,
               result: result,
+              isRetry: isRetry,
             ) ??
             true);
     final stale = !currentGeneration;

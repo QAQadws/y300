@@ -633,6 +633,70 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'background resume defers recovery while reader route is covered and runs when returned',
+    (tester) async {
+      final service = _ControlledPrecache();
+      final capability = _Capability(count: 3);
+      final active = ValueNotifier(capability);
+      addTearDown(active.dispose);
+      await tester.pumpWidget(_host(active, precache: service));
+      await tester.pumpAndSettle();
+
+      while (service.pending.any((c) => !c.isCompleted)) {
+        for (final completer in List.of(service.pending)) {
+          if (!completer.isCompleted) {
+            completer.complete(
+              const ForumImagePrecacheResult(
+                success: false,
+                failureReason: 'offline',
+              ),
+            );
+          }
+        }
+        await tester.pump();
+      }
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+
+      // Push another route on top of the reader (e.g. opening source thread).
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('source-thread')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final callsBeforeBackground = capability.retryCalls;
+
+      // App goes to background and resumes while reader is covered.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      // Hidden reader route must not fire recovery work in the background.
+      expect(capability.retryCalls, callsBeforeBackground);
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+
+      // Returning to the reader route executes the deferred recovery.
+      navigator.pop();
+      await tester.pumpAndSettle();
+      expect(capability.retryCalls, greaterThan(callsBeforeBackground));
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.retrying,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 ScrollController _scroll(WidgetTester tester) =>

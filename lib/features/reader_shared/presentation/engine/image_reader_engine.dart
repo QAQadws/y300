@@ -117,6 +117,8 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
   final Set<String> _imageRetryInFlight = <String>{};
   bool _isAppResumed = true;
   bool _wasBackgrounded = false;
+  bool _isCurrentRoute = true;
+  bool _pendingForegroundRecovery = false;
 
   // 连续图片高度/锚定基础设施（迁移自 ComicReaderPage）。
   static const ContinuousImageLayoutResolver _layoutResolver =
@@ -211,6 +213,19 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    final becameCurrent = isCurrent && !_isCurrentRoute;
+    _isCurrentRoute = isCurrent;
+    if (becameCurrent && _pendingForegroundRecovery && _isAppResumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tryRecoverAfterForegroundResume();
+      });
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
@@ -225,13 +240,25 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
       _isAppResumed = true;
       if (_wasBackgrounded) {
         _wasBackgrounded = false;
-        _recoverAfterForegroundResume();
+        _pendingForegroundRecovery = true;
+        _tryRecoverAfterForegroundResume();
       }
     }
   }
 
+  void _tryRecoverAfterForegroundResume() {
+    if (!mounted ||
+        !_isAppResumed ||
+        !_isCurrentRoute ||
+        !_pendingForegroundRecovery) {
+      return;
+    }
+    _pendingForegroundRecovery = false;
+    _recoverAfterForegroundResume();
+  }
+
   void _recoverAfterForegroundResume() {
-    if (!mounted || !_isAppResumed) {
+    if (!mounted || !_isAppResumed || !_isCurrentRoute) {
       return;
     }
     final items = _latestItems;
@@ -960,7 +987,10 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
       if (ownerId == null || !_reportedAdjacentPreloadKeys.contains(key)) {
         return;
       }
-      if (plan == null || plan.images.isEmpty || !_isAppResumed) {
+      if (plan == null ||
+          plan.images.isEmpty ||
+          !_isAppResumed ||
+          !_isCurrentRoute) {
         return;
       }
       _sessionPreloadCoordinator.submitAdjacentWindow(
@@ -1350,6 +1380,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
         _lastKnownIndex = initialIndex;
         _seekCoordinator.reset(resetThrottle: false);
         _restoreCoordinator.invalidate();
+        _pendingForegroundRecovery = false;
         _sessionPreloadCoordinator.resetSession(
           readerOwnerId: content.ownerId,
           items: content.items,
@@ -1397,6 +1428,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     _seekCoordinator.reset();
     _restoreCoordinator.invalidate();
     _positionRetryScheduled = false;
+    _pendingForegroundRecovery = false;
     _sessionPreloadCoordinator.resetSession(
       readerOwnerId: content.ownerId,
       items: content.items,
@@ -2411,7 +2443,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     required ContinuousImageScrollDirection scrollDirection,
   }) {
     final items = _latestItems;
-    if (!mounted || !_isAppResumed || items.isEmpty) {
+    if (!mounted || !_isAppResumed || !_isCurrentRoute || items.isEmpty) {
       return;
     }
     _sessionPreloadCoordinator.submitWindow(

@@ -873,6 +873,88 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'forced retry cancels an older running window preload for the same image so late failure cannot abort retrying',
+      (tester) async {
+        final store = ReaderImageSessionStore();
+        addTearDown(store.dispose);
+        final service = _ScopedBlockingPrecacheService();
+        final coordinator = ReaderImageSessionPreloadCoordinator(
+          policy: const ReaderImageSessionPreloadPolicy(maxConcurrentTasks: 2),
+          sessionStore: store,
+        );
+        addTearDown(coordinator.dispose);
+        final content = _content(count: 1);
+        coordinator.resetSession(
+          readerOwnerId: content.ownerId,
+          items: content.items,
+        );
+        final binding = store.bindingFor(content.items.single);
+        late BuildContext readerContext;
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) {
+              readerContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.idle,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        expect(service.startedSpecs, hasLength(1));
+        expect(service.scopes.first.isActive, isTrue);
+
+        // User starts an explicit forced retry while the old window task is still running.
+        store.beginRetry(
+          readerOwnerId: content.ownerId,
+          itemId: content.items.single.id,
+          generation: store.generation,
+        );
+        final retryFuture = coordinator.prepareOne(
+          context: readerContext,
+          content: content,
+          index: 0,
+          capability: _TestCapability(),
+          precacheService: service,
+          force: true,
+        );
+        expect(service.scopes.first.isActive, isFalse);
+        expect(service.startedSpecs, hasLength(2));
+
+        // Old window task finishes late with failure -> must be ignored while retry is in flight.
+        service.completeNext(
+          const ForumImagePrecacheResult(
+            success: false,
+            failureReason: 'old_timeout',
+          ),
+        );
+        await tester.pump();
+        expect(binding.value.status, ReaderImageSessionStatus.retrying);
+
+        // New retry task succeeds.
+        service.completeNext(
+          const ForumImagePrecacheResult(
+            success: true,
+            decoded: true,
+            cacheKey: 'cache-0',
+            localPath: '/cache/0.jpg',
+          ),
+        );
+        final result = await retryFuture;
+        await tester.pump();
+        expect(result?.result.success, isTrue);
+        expect(binding.value.status, ReaderImageSessionStatus.decoded);
+        expect(binding.value.localPath, '/cache/0.jpg');
+      },
+    );
   });
 }
 

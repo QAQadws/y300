@@ -61,6 +61,12 @@ class _ReaderSessionImageState extends State<ReaderSessionImage> {
   void initState() {
     super.initState();
     widget.sessionBinding.addListener(_handleSessionChanged);
+    if (widget.sessionBinding.syncExternalRetryToken(
+      widget.retryToken,
+      notify: false,
+    )) {
+      _allowRetryOnNextMount = true;
+    }
   }
 
   @override
@@ -69,15 +75,19 @@ class _ReaderSessionImageState extends State<ReaderSessionImage> {
     if (oldWidget.sessionBinding != widget.sessionBinding) {
       oldWidget.sessionBinding.removeListener(_handleSessionChanged);
       widget.sessionBinding.addListener(_handleSessionChanged);
-      _allowRetryOnNextMount = false;
+      _allowRetryOnNextMount = widget.sessionBinding.syncExternalRetryToken(
+        widget.retryToken,
+        notify: false,
+      );
       return;
     }
     if (oldWidget.retryToken != widget.retryToken) {
-      final wasDisplayFailed = widget.sessionBinding.value.isDisplayFailed;
       // Reconcile the external retry trigger into the shared session store
       // synchronously without re-entrant notifications during widget update.
-      widget.sessionBinding.acceptExternalRetry(notify: false);
-      if (wasDisplayFailed) {
+      if (widget.sessionBinding.syncExternalRetryToken(
+        widget.retryToken,
+        notify: false,
+      )) {
         _allowRetryOnNextMount = true;
       }
     }
