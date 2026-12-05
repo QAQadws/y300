@@ -62,6 +62,7 @@ class ImageReaderEngine extends ConsumerStatefulWidget {
 }
 
 class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
+    with WidgetsBindingObserver
     implements ReaderEngineActions {
   late ScrollController _scrollController;
   int _scrollControllerSessionGeneration = -1;
@@ -114,6 +115,8 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
   bool _positionRetryScheduled = false;
   String? _exportingIdentity;
   final Set<String> _imageRetryInFlight = <String>{};
+  bool _isAppResumed = true;
+  bool _wasBackgrounded = false;
 
   // 连续图片高度/锚定基础设施（迁移自 ComicReaderPage）。
   static const ContinuousImageLayoutResolver _layoutResolver =
@@ -144,6 +147,10 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycleState = WidgetsBinding.instance.lifecycleState;
+    _isAppResumed =
+        lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
     _scrollController = _createScrollController();
     _tailActionController.addListener(_onTailActionChanged);
     _overlayController = ReaderOverlayController()
@@ -173,6 +180,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _verticalCompensation.close();
     _readerSession.close();
     _restoreCoordinator.close();
@@ -200,6 +208,63 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     _disposeTailSurface();
     _tailActionController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isAppResumed = false;
+      _wasBackgrounded = true;
+      _sessionPreloadCoordinator.pauseBackgroundPreloads();
+      _capability.onAppPaused();
+      return;
+    }
+    if (state == AppLifecycleState.resumed) {
+      _isAppResumed = true;
+      if (_wasBackgrounded) {
+        _wasBackgrounded = false;
+        _recoverAfterForegroundResume();
+      }
+    }
+  }
+
+  void _recoverAfterForegroundResume() {
+    if (!mounted || !_isAppResumed) {
+      return;
+    }
+    final items = _latestItems;
+    final session = _readerSession.current;
+    if (items.isEmpty || session == null || !_isCurrentImageSession(session)) {
+      return;
+    }
+    _sessionPreloadCoordinator.clearFailedTasks();
+    final focusIndex = _lastKnownIndex.clamp(0, items.length - 1).toInt();
+    final minIndex = (focusIndex - 1).clamp(0, items.length - 1).toInt();
+    final maxIndex = (focusIndex + 3).clamp(0, items.length - 1).toInt();
+    final failedInWindow =
+        _imageSessionStore
+            .failedItemIndices()
+            .where((index) => index >= minIndex && index <= maxIndex)
+            .toList()
+          ..sort((left, right) {
+            final dist = (left - focusIndex).abs().compareTo(
+              (right - focusIndex).abs(),
+            );
+            if (dist != 0) {
+              return dist;
+            }
+            // Prefer recovering images ahead of the current page in forward reading.
+            return right.compareTo(left);
+          });
+    for (final index in failedInWindow) {
+      unawaited(_retrySessionImage(index));
+    }
+    _submitSessionPreloadWindow(
+      focusIndex: focusIndex,
+      scrollDirection: ContinuousImageScrollDirection.idle,
+    );
   }
 
   void _onTailActionChanged() {
@@ -895,7 +960,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
       if (ownerId == null || !_reportedAdjacentPreloadKeys.contains(key)) {
         return;
       }
-      if (plan == null || plan.images.isEmpty) {
+      if (plan == null || plan.images.isEmpty || !_isAppResumed) {
         return;
       }
       _sessionPreloadCoordinator.submitAdjacentWindow(
@@ -2346,7 +2411,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     required ContinuousImageScrollDirection scrollDirection,
   }) {
     final items = _latestItems;
-    if (!mounted || items.isEmpty) {
+    if (!mounted || !_isAppResumed || items.isEmpty) {
       return;
     }
     _sessionPreloadCoordinator.submitWindow(
@@ -2395,10 +2460,18 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     final ownerId = content.ownerId;
     final revision = content.sessionRevision;
     final session = _readerSession.current;
+    final storeGeneration = _imageSessionStore.generation;
     final retryIdentity = '$ownerId:$revision:${item.id}';
     if (!_imageRetryInFlight.add(retryIdentity)) {
       return;
     }
+    _imageSessionStore.beginRetry(
+      readerOwnerId: ownerId,
+      itemId: item.id,
+      generation: storeGeneration,
+    );
+    var retryCompletedSuccessfully = false;
+    String? failureReason;
     try {
       try {
         await _capability.beforeImageRetry(item: item, index: index);
@@ -2415,7 +2488,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
       if (currentItem.id != item.id || currentItem.url != item.url) {
         return;
       }
-      await _sessionPreloadCoordinator.prepareOne(
+      final result = await _sessionPreloadCoordinator.prepareOne(
         context: context,
         content: ReaderContent(
           ownerId: ownerId,
@@ -2429,7 +2502,20 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
         expectedDisplaySize: _expectedPreloadDisplaySize(),
         force: true,
       );
+      if (result != null && result.applied && result.result.success) {
+        retryCompletedSuccessfully = true;
+      } else {
+        failureReason = result?.result.failureReason;
+      }
     } finally {
+      if (!retryCompletedSuccessfully) {
+        _imageSessionStore.finishRetryFailed(
+          readerOwnerId: ownerId,
+          itemId: item.id,
+          generation: storeGeneration,
+          failureReason: failureReason,
+        );
+      }
       _imageRetryInFlight.remove(retryIdentity);
     }
   }

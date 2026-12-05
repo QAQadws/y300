@@ -256,6 +256,9 @@ abstract class ReaderCapability {
   /// 退出前回调：漫画 flush 进度；帖子图片可等待来源正文定位完成。
   Future<void> onExit() async {}
 
+  /// 应用退到后台时的轻量通知（例如漫画 flush 防抖中的阅读进度）。
+  void onAppPaused() {}
+
   /// Optional business recovery that runs before a failed image is retried.
   ///
   /// The shared engine always continues with its normal forced image retry if

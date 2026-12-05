@@ -101,6 +101,7 @@ class ReaderImageSessionPreloadCoordinator {
       <_ReaderImagePreparationTask>{};
   final Map<String, ReaderImageSessionPreloadKind> _finishedByIdentity =
       <String, ReaderImageSessionPreloadKind>{};
+  final Set<String> _failedByIdentity = <String>{};
   var _generation = 0;
   var _sequence = 0;
   var _disposed = false;
@@ -124,6 +125,7 @@ class ReaderImageSessionPreloadCoordinator {
     _cancelPendingTasks();
     _cancelRunningTasks();
     _finishedByIdentity.clear();
+    _failedByIdentity.clear();
     if (readerOwnerId != null) {
       _sessionStore?.startSession(
         readerOwnerId: readerOwnerId,
@@ -142,6 +144,32 @@ class ReaderImageSessionPreloadCoordinator {
     _cancelPendingTasks();
     _cancelRunningTasks();
     _finishedByIdentity.clear();
+    _failedByIdentity.clear();
+  }
+
+  /// Cancels non-retry background preload work without retiring the session or
+  /// discarding already completed preload identities.
+  void pauseBackgroundPreloads() {
+    if (_disposed) {
+      return;
+    }
+    _removePendingWhere(
+      (task) => task.role != _ReaderImagePreparationRole.retry,
+    );
+    for (final task in _running) {
+      if (task.role != _ReaderImagePreparationRole.retry) {
+        task.workToken.cancel();
+      }
+    }
+  }
+
+  /// Allows previously failed preload targets to be scheduled again (for
+  /// example after the application returns from the background).
+  void clearFailedTasks() {
+    if (_disposed) {
+      return;
+    }
+    _failedByIdentity.clear();
   }
 
   List<ReaderImageSessionPreloadRequest> buildRequests({
@@ -374,6 +402,7 @@ class ReaderImageSessionPreloadCoordinator {
     if (force) {
       final identity = _scheduleIdentity(request);
       _finishedByIdentity.remove(identity);
+      _failedByIdentity.remove(identity);
       _removePendingWhere(
         (pending) =>
             pending.generation == task.generation &&
@@ -421,6 +450,9 @@ class ReaderImageSessionPreloadCoordinator {
     if (!task.force &&
         _kindSatisfies(_finishedByIdentity[identity], task.request.kind)) {
       _performanceMetrics?.recordPreloadHit();
+      return false;
+    }
+    if (!task.force && _failedByIdentity.contains(identity)) {
       return false;
     }
     final running = _running.where(
@@ -533,11 +565,21 @@ class ReaderImageSessionPreloadCoordinator {
       result = ForumImagePrecacheResult.failed(error);
     }
     stopwatch.stop();
-    if (!_disposed && task.generation == _generation) {
+    final cancelled =
+        !task.workToken.isActive ||
+        (!result.success &&
+            result.failureReason ==
+                ForumImagePrecacheResult.cancelled.failureReason);
+    if (!_disposed && task.generation == _generation && !cancelled) {
       final identity = _scheduleIdentity(task.request);
-      final previous = _finishedByIdentity[identity];
-      if (!_kindSatisfies(previous, task.request.kind)) {
-        _finishedByIdentity[identity] = task.request.kind;
+      if (result.success) {
+        _failedByIdentity.remove(identity);
+        final previous = _finishedByIdentity[identity];
+        if (!_kindSatisfies(previous, task.request.kind)) {
+          _finishedByIdentity[identity] = task.request.kind;
+        }
+      } else {
+        _failedByIdentity.add(identity);
       }
     }
     final event = _notifyResult(
@@ -546,6 +588,7 @@ class ReaderImageSessionPreloadCoordinator {
       result: result,
       preparationSink: task.preparationSink,
       elapsed: stopwatch.elapsed,
+      cancelled: cancelled,
     );
     if (task.completer case final completer? when !completer.isCompleted) {
       completer.complete(event);
@@ -580,10 +623,12 @@ class ReaderImageSessionPreloadCoordinator {
     required ForumImagePrecacheResult result,
     required ReaderImagePreparationSink? preparationSink,
     required Duration elapsed,
+    bool cancelled = false,
   }) {
     final currentGeneration = !_disposed && generation == _generation;
     final applied =
         currentGeneration &&
+        !cancelled &&
         (_sessionStore?.applyPreloadResult(
               readerOwnerId: request.readerOwnerId,
               itemId: request.itemId,

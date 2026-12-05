@@ -388,6 +388,159 @@ void main() {
       }
     }
   }
+
+  testWidgets(
+    'manual retry sets retrying state immediately, blocks duplicate calls, and settles on failure/success',
+    (tester) async {
+      final service = _ControlledPrecache();
+      final capability = _Capability(count: 1)
+        ..beforeRetryGate = Completer<void>();
+      final active = ValueNotifier(capability);
+      addTearDown(active.dispose);
+      await tester.pumpWidget(_host(active, precache: service));
+      await tester.pumpAndSettle();
+
+      final binding = capability.bindings[0]!;
+      // Complete initial preload as failed.
+      service.pending.first.complete(
+        const ForumImagePrecacheResult(success: false, failureReason: 'net'),
+      );
+      await tester.pump();
+      expect(binding.value.status, ReaderImageSessionStatus.failed);
+
+      // Trigger manual retry twice while beforeImageRetry is in flight.
+      capability.retries[0]!();
+      capability.retries[0]!();
+      await tester.pump();
+
+      expect(capability.retryCalls, 1);
+      expect(binding.value.status, ReaderImageSessionStatus.retrying);
+      expect(binding.value.retryToken, 1);
+      expect(service.pending, hasLength(1));
+
+      // Unblock beforeImageRetry -> prepareOne starts.
+      capability.beforeRetryGate!.complete();
+      await tester.pump();
+      expect(service.pending, hasLength(2));
+
+      // Fail this retry -> returns cleanly to failed state.
+      service.pending.last.complete(
+        const ForumImagePrecacheResult(success: false, failureReason: 'net'),
+      );
+      await tester.pump();
+      expect(binding.value.status, ReaderImageSessionStatus.failed);
+      expect(binding.value.hasFailedExplicitRetry, isTrue);
+
+      // Retry again -> succeeds and promotes local path.
+      capability.beforeRetryGate = null;
+      capability.retries[0]!();
+      await tester.pump();
+      expect(capability.retryCalls, 2);
+      expect(binding.value.status, ReaderImageSessionStatus.retrying);
+      expect(binding.value.retryToken, 2);
+
+      service.pending.last.complete(
+        const ForumImagePrecacheResult(
+          success: true,
+          decoded: true,
+          cacheKey: 'first-0',
+          localPath: '/cache/first-0.jpg',
+        ),
+      );
+      await tester.pump();
+      expect(binding.value.status, ReaderImageSessionStatus.decoded);
+      expect(binding.value.localPath, '/cache/first-0.jpg');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'app background pauses preloads and foreground resume recovers failed nearby images',
+    (tester) async {
+      final service = _ControlledPrecache();
+      final capability = _Capability(count: 6);
+      final active = ValueNotifier(capability);
+      addTearDown(active.dispose);
+      await tester.pumpWidget(_host(active, precache: service));
+      await tester.pumpAndSettle();
+
+      // Fail initial window preloads.
+      while (service.pending.any((c) => !c.isCompleted)) {
+        for (final completer in List.of(service.pending)) {
+          if (!completer.isCompleted) {
+            completer.complete(
+              const ForumImagePrecacheResult(
+                success: false,
+                failureReason: 'offline',
+              ),
+            );
+          }
+        }
+        await tester.pump();
+      }
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+      final callsBeforeLifecycle = capability.retryCalls;
+
+      // Transient inactive -> resumed without backgrounding does not recover.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(capability.pausedCalls, 0);
+      expect(capability.retryCalls, callsBeforeLifecycle);
+
+      // Real background pause -> notify capability, then resume recovers failed
+      // images in the active window.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(capability.pausedCalls, 1);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(capability.retryCalls, greaterThan(callsBeforeLifecycle));
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.retrying,
+      );
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.retrying,
+      );
+
+      // Resolve recovered images.
+      for (var i = 0; i < service.pending.length; i++) {
+        final completer = service.pending[i];
+        if (!completer.isCompleted) {
+          final spec = service.specs[i];
+          completer.complete(
+            ForumImagePrecacheResult(
+              success: true,
+              decoded: true,
+              cacheKey: spec.cacheKey,
+              localPath: '/cache/${spec.cacheKey}.jpg',
+            ),
+          );
+        }
+      }
+      await tester.pump();
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.decoded,
+      );
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.decoded,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 ScrollController _scroll(WidgetTester tester) =>
@@ -468,6 +621,8 @@ class _Capability extends ReaderCapability {
   final retries = <int, VoidCallback>{};
   int retryCalls = 0;
   int exitCalls = 0;
+  int pausedCalls = 0;
+  Completer<void>? beforeRetryGate;
 
   @override
   ReaderContent get content => ReaderContent(
@@ -523,11 +678,20 @@ class _Capability extends ReaderCapability {
     required int index,
   }) async {
     retryCalls += 1;
+    final gate = beforeRetryGate;
+    if (gate != null && !gate.isCompleted) {
+      await gate.future;
+    }
   }
 
   @override
   Future<void> onExit() async {
     exitCalls += 1;
+  }
+
+  @override
+  void onAppPaused() {
+    pausedCalls += 1;
   }
 
   @override
@@ -608,11 +772,15 @@ class _Precache implements ForumImagePrecacheService {
 
 class _ControlledPrecache implements ForumImagePrecacheService {
   final pending = <Completer<ForumImagePrecacheResult>>[];
+  final specs = <ForumImageLoadSpec>[];
 
   @override
-  Future<ForumImagePrecacheResult> ensureDiskCached(
-    ForumImageLoadSpec spec,
-  ) async => const ForumImagePrecacheResult(success: true);
+  Future<ForumImagePrecacheResult> ensureDiskCached(ForumImageLoadSpec spec) {
+    final completer = Completer<ForumImagePrecacheResult>();
+    pending.add(completer);
+    specs.add(spec);
+    return completer.future;
+  }
 
   @override
   Future<ForumImagePrecacheResult> precacheDecoded({
@@ -622,6 +790,7 @@ class _ControlledPrecache implements ForumImagePrecacheService {
   }) {
     final completer = Completer<ForumImagePrecacheResult>();
     pending.add(completer);
+    specs.add(spec);
     return completer.future;
   }
 }

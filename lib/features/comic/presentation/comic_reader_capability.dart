@@ -272,6 +272,9 @@ class ComicReaderCapability extends ReaderCapability {
   Future<void> onExit() => controller.onExitReader();
 
   @override
+  void onAppPaused() => unawaited(controller.flushPendingProgress());
+
+  @override
   Future<void> beforeImageRetry({
     required ContinuousImageItem item,
     required int index,

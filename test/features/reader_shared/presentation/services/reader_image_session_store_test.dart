@@ -2,13 +2,19 @@ import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../../test_support/localized_test_app.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/core/media/image_display_provider.dart';
+import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
 import 'package:y300/features/cache/domain/models/image_cache_models.dart';
+import 'package:y300/features/cache/domain/services/image_cache_service.dart';
 import 'package:y300/features/cache/presentation/services/default_forum_image_precache_service.dart';
 import 'package:y300/features/cache/domain/services/forum_image_precache_service.dart';
 import 'package:y300/features/cache/presentation/widgets/cached_library_image.dart';
+import 'package:y300/features/cache/presentation/widgets/image_retry_placeholder.dart';
 import 'package:y300/features/reader_shared/domain/continuous_image/continuous_image.dart';
 import 'package:y300/features/reader_shared/domain/image_session/reader_image_session.dart';
 import 'package:y300/features/reader_shared/presentation/services/reader_image_session_preload_coordinator.dart';
@@ -172,6 +178,218 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
     expect(tester.widget<Image>(find.byType(Image)).image, isA<ResizeImage>());
   });
+
+  test('store tracks retry lifecycle, display failure, and failed indices', () {
+    final store = ReaderImageSessionStore();
+    addTearDown(store.dispose);
+    final item = _item();
+    store.startSession(
+      readerOwnerId: item.ownerId,
+      generation: 1,
+      items: [item],
+    );
+    final binding = store.bindingFor(item, initialLocalPath: '/cache/bad.jpg');
+
+    // Local decode failure clears the bad path and marks the item failed.
+    expect(binding.markDisplayFailed(), isTrue);
+    expect(binding.value.status, ReaderImageSessionStatus.failed);
+    expect(binding.value.localPath, isNull);
+    expect(store.failedItemIndices(), <int>[0]);
+
+    // Begin retry increments retryToken and prevents duplicate starts.
+    expect(
+      store.beginRetry(
+        readerOwnerId: item.ownerId,
+        itemId: item.id,
+        generation: 1,
+      ),
+      isTrue,
+    );
+    expect(binding.value.isRetrying, isTrue);
+    expect(binding.value.retryToken, 1);
+    expect(
+      store.beginRetry(
+        readerOwnerId: item.ownerId,
+        itemId: item.id,
+        generation: 1,
+      ),
+      isFalse,
+    );
+
+    // Retry failure returns to failed state and marks explicit retry failure.
+    expect(
+      store.applyPreloadResult(
+        readerOwnerId: item.ownerId,
+        itemId: item.id,
+        generation: 1,
+        sourceUrl: item.url,
+        cacheKey: item.cacheKey,
+        kind: ReaderImageSessionPreloadKind.decoded,
+        result: const ForumImagePrecacheResult(
+          success: false,
+          failureReason: 'timeout',
+        ),
+      ),
+      isTrue,
+    );
+    expect(binding.value.isFailed, isTrue);
+    expect(binding.value.hasFailedExplicitRetry, isTrue);
+    expect(store.failedItemIndices(), <int>[0]);
+  });
+
+  testWidgets(
+    'ReaderSessionImage hides retry button and shows delayed spinner while retrying',
+    (tester) async {
+      final directory = io.Directory.systemTemp.createTempSync(
+        'reader-session-retry-test-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final localFile = io.File('${directory.path}/page.png')
+        ..writeAsBytesSync(base64Decode(_onePixelPngBase64));
+      final cacheService = _CountingFailingImageCacheService();
+      final store = ReaderImageSessionStore();
+      addTearDown(store.dispose);
+      final item = _item();
+      store.startSession(
+        readerOwnerId: item.ownerId,
+        generation: 1,
+        items: [item],
+      );
+      final binding = store.bindingFor(item);
+      var retryTaps = 0;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            imageCacheServiceProvider.overrideWithValue(cacheService),
+          ],
+          child: LocalizedTestApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 320,
+                height: 480,
+                child: ReaderSessionImage(
+                  sessionBinding: binding,
+                  cacheRequest: ImageCacheRequest(
+                    cacheKey: item.cacheKey,
+                    sourceUrl: item.url,
+                    ownerType: ImageCacheOwnerType.thread,
+                    ownerId: item.ownerId,
+                    role: ImageCacheRole.threadInline,
+                  ),
+                  fit: BoxFit.contain,
+                  expectedDisplaySize: const Size(320, 480),
+                  placeholder: const SizedBox(key: Key('session-placeholder')),
+                  errorPlaceholder: ImageRetryPlaceholder(
+                    onRetry: () {
+                      retryTaps += 1;
+                      store.beginRetry(
+                        readerOwnerId: item.ownerId,
+                        itemId: item.id,
+                        generation: 1,
+                      );
+                    },
+                    retryButtonKey: const Key('session-retry-button'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Initial load failed and displays retry button.
+      expect(cacheService.ensureCalls, 1);
+      expect(binding.value.status, ReaderImageSessionStatus.failed);
+      expect(find.byKey(const Key('session-retry-button')), findsOneWidget);
+
+      // Tapping retry immediately hides the retry button (cannot tap again)
+      // and reveals the delayed spinner after 300ms.
+      await tester.tap(find.byKey(const Key('session-retry-button')));
+      await tester.pump();
+      expect(retryTaps, 1);
+      expect(find.byKey(const Key('session-retry-button')), findsNothing);
+      expect(
+        find.byKey(const Key('cached-library-image-loading-indicator')),
+        findsNothing,
+      );
+
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const Key('cached-library-image-loading-indicator')),
+        findsOneWidget,
+      );
+
+      // If retry fails, UI returns to retry placeholder without firing a
+      // duplicate cache ensure call.
+      store.finishRetryFailed(
+        readerOwnerId: item.ownerId,
+        itemId: item.id,
+        generation: 1,
+        failureReason: 'network',
+      );
+      await tester.pump();
+      expect(find.byKey(const Key('session-retry-button')), findsOneWidget);
+      expect(
+        find.byKey(const Key('cached-library-image-loading-indicator')),
+        findsNothing,
+      );
+      expect(cacheService.ensureCalls, 1);
+
+      // Tapping retry again enters retrying and succeeds when localPath arrives.
+      await tester.tap(find.byKey(const Key('session-retry-button')));
+      await tester.pump();
+      expect(retryTaps, 2);
+      expect(find.byKey(const Key('session-retry-button')), findsNothing);
+
+      store.applyPreloadResult(
+        readerOwnerId: item.ownerId,
+        itemId: item.id,
+        generation: 1,
+        sourceUrl: item.url,
+        cacheKey: item.cacheKey,
+        kind: ReaderImageSessionPreloadKind.decoded,
+        result: ForumImagePrecacheResult(
+          success: true,
+          decoded: true,
+          cacheKey: item.cacheKey,
+          localPath: localFile.path,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byKey(const Key('session-retry-button')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _CountingFailingImageCacheService extends ImageCacheService {
+  int ensureCalls = 0;
+
+  @override
+  Future<CachedImageResult?> getCached(String cacheKey) async => null;
+
+  @override
+  Future<CachedImageResult> ensureCached(ImageCacheRequest request) async {
+    ensureCalls += 1;
+    return CachedImageResult.failed;
+  }
+
+  @override
+  Future<int> calculateUsageBytes({bool includeProtected = false}) async => 0;
+
+  @override
+  Future<void> clearUnprotected() async {}
+
+  @override
+  Future<CachedImageResult> copyProtectedLocalFile(
+    ImageCacheLocalCopyRequest request,
+  ) async => CachedImageResult.failed;
+
+  @override
+  Future<void> pruneToLimit({required int maxBytes}) async {}
 }
 
 ContinuousImageItem _item({String ownerId = 'reader-owner'}) {

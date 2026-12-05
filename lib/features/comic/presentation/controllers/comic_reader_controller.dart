@@ -1138,6 +1138,26 @@ class ComicReaderController extends AsyncNotifier<ComicReaderViewState> {
     }
   }
 
+  /// Flushes any debounced reading progress when the app moves to background.
+  Future<void> flushPendingProgress() async {
+    if (_progressPersistDebounceTimer == null) {
+      return;
+    }
+    final current = state.value;
+    if (current == null ||
+        current.isSwitchingEpisode ||
+        current.isRefreshingEpisode) {
+      return;
+    }
+    _cancelScheduledProgressPersistence();
+    await _saveProgressNow(
+      episodeId: current.episodeId,
+      currentIndex: current.currentImageIndex,
+      scrollOffset: current.lastScrollOffset,
+      source: ComicReaderProgressSource.scroll,
+    );
+  }
+
   /// Flushes the latest progress when the reader is closed.
   Future<void> onExitReader() async {
     final current = state.value;

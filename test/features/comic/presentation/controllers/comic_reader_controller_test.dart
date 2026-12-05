@@ -328,16 +328,17 @@ void main() {
       final repository = _ReaderRepoForControllerTest();
       final service = _ReaderServiceSpy();
       final writer = _ReadingStateWriterSpy(repository);
-      final downloadService =
-          _DownloadedComicServiceFake(const <ComicEpisodeImageItem>[
-            ComicEpisodeImageItem(
-              episodeId: 'yamibo:100:101',
-              imageUrl: 'downloaded://001.jpg',
-              imageIndex: 0,
-              cacheStatus: 'downloaded',
-              localPath: '/storage/001.jpg',
-            ),
-          ]);
+      final downloadService = _DownloadedComicServiceFake(
+        const <ComicEpisodeImageItem>[
+          ComicEpisodeImageItem(
+            episodeId: 'yamibo:100:101',
+            imageUrl: 'downloaded://001.jpg',
+            imageIndex: 0,
+            cacheStatus: 'downloaded',
+            localPath: '/storage/001.jpg',
+          ),
+        ],
+      );
       final container = ProviderContainer(
         overrides: [
           comicRepositoryProvider.overrideWithValue(repository),
@@ -489,93 +490,87 @@ void main() {
     },
   );
 
-  test(
-    'persisted dimensions alone do not complete last page before display resolves',
-    () async {
-      final repository = _ReaderRepoForControllerTest(
-        lastImageWidth: 900,
-        lastImageHeight: 1600,
-      );
-      final service = _ReaderServiceSpy();
-      final writer = _ReadingStateWriterSpy(repository);
-      final container = ProviderContainer(
-        overrides: [
-          comicRepositoryProvider.overrideWithValue(repository),
-          comicReadingStateWriterProvider.overrideWithValue(writer),
-          comicReaderServiceProvider.overrideWith((ref) async => service),
-          comicDownloadServiceProvider.overrideWithValue(
-            _NoopComicDownloadService(),
-          ),
-          imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
-        ],
-      );
-      addTearDown(container.dispose);
+  test('persisted dimensions alone do not complete last page before display resolves', () async {
+    final repository = _ReaderRepoForControllerTest(
+      lastImageWidth: 900,
+      lastImageHeight: 1600,
+    );
+    final service = _ReaderServiceSpy();
+    final writer = _ReadingStateWriterSpy(repository);
+    final container = ProviderContainer(
+      overrides: [
+        comicRepositoryProvider.overrideWithValue(repository),
+        comicReadingStateWriterProvider.overrideWithValue(writer),
+        comicReaderServiceProvider.overrideWith((ref) async => service),
+        comicDownloadServiceProvider.overrideWithValue(
+          _NoopComicDownloadService(),
+        ),
+        imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
+      ],
+    );
+    addTearDown(container.dispose);
 
-      const args = ComicReaderArgs(
-        comicId: 'yamibo:100',
-        episodeId: 'yamibo:100:101',
-      );
-      await container.read(comicReaderControllerProvider(args).future);
+    const args = ComicReaderArgs(
+      comicId: 'yamibo:100',
+      episodeId: 'yamibo:100:101',
+    );
+    await container.read(comicReaderControllerProvider(args).future);
 
-      final notifier = container.read(
-        comicReaderControllerProvider(args).notifier,
-      );
-      await notifier.onImageVisible(4);
+    final notifier = container.read(
+      comicReaderControllerProvider(args).notifier,
+    );
+    await notifier.onImageVisible(4);
 
-      expect(writer.completedEpisodeIds, isEmpty);
+    expect(writer.completedEpisodeIds, isEmpty);
 
-      await notifier.onImageResolved(
-        imageIndex: 4,
-        imageUrl: 'https://img.test/101-5.jpg',
-        width: 900,
-        height: 1600,
-      );
+    await notifier.onImageResolved(
+      imageIndex: 4,
+      imageUrl: 'https://img.test/101-5.jpg',
+      width: 900,
+      height: 1600,
+    );
 
-      expect(writer.completedEpisodeIds, <String>['yamibo:100:101']);
-    },
-  );
+    expect(writer.completedEpisodeIds, <String>['yamibo:100:101']);
+  });
 
-  test(
-    'stale image resolution callback is ignored when url no longer matches slot',
-    () async {
-      final repository = _ReaderRepoForControllerTest();
-      final service = _ReaderServiceSpy();
-      final writer = _ReadingStateWriterSpy(repository);
-      final container = ProviderContainer(
-        overrides: [
-          comicRepositoryProvider.overrideWithValue(repository),
-          comicReadingStateWriterProvider.overrideWithValue(writer),
-          comicReaderServiceProvider.overrideWith((ref) async => service),
-          comicDownloadServiceProvider.overrideWithValue(
-            _NoopComicDownloadService(),
-          ),
-          imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
-        ],
-      );
-      addTearDown(container.dispose);
+  test('stale image resolution callback is ignored when url no longer matches slot', () async {
+    final repository = _ReaderRepoForControllerTest();
+    final service = _ReaderServiceSpy();
+    final writer = _ReadingStateWriterSpy(repository);
+    final container = ProviderContainer(
+      overrides: [
+        comicRepositoryProvider.overrideWithValue(repository),
+        comicReadingStateWriterProvider.overrideWithValue(writer),
+        comicReaderServiceProvider.overrideWith((ref) async => service),
+        comicDownloadServiceProvider.overrideWithValue(
+          _NoopComicDownloadService(),
+        ),
+        imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
+      ],
+    );
+    addTearDown(container.dispose);
 
-      const args = ComicReaderArgs(
-        comicId: 'yamibo:100',
-        episodeId: 'yamibo:100:101',
-      );
-      await container.read(comicReaderControllerProvider(args).future);
+    const args = ComicReaderArgs(
+      comicId: 'yamibo:100',
+      episodeId: 'yamibo:100:101',
+    );
+    await container.read(comicReaderControllerProvider(args).future);
 
-      final notifier = container.read(
-        comicReaderControllerProvider(args).notifier,
-      );
-      await notifier.onImageVisible(4);
-      await notifier.onImageResolved(
-        imageIndex: 4,
-        imageUrl: 'https://img.test/stale.jpg',
-        width: 900,
-        height: 1600,
-      );
-      await notifier.onImageVisible(4);
+    final notifier = container.read(
+      comicReaderControllerProvider(args).notifier,
+    );
+    await notifier.onImageVisible(4);
+    await notifier.onImageResolved(
+      imageIndex: 4,
+      imageUrl: 'https://img.test/stale.jpg',
+      width: 900,
+      height: 1600,
+    );
+    await notifier.onImageVisible(4);
 
-      expect(writer.completedEpisodeIds, isEmpty);
-      expect(repository.imageMetadataWrites, isEmpty);
-    },
-  );
+    expect(writer.completedEpisodeIds, isEmpty);
+    expect(repository.imageMetadataWrites, isEmpty);
+  });
 
   test(
     'display failed image writes failed status and blocks completion',
@@ -735,43 +730,40 @@ void main() {
     },
   );
 
-  test(
-    'strict complete flag disabled allows last visible page without decode gate',
-    () async {
-      final repository = _ReaderRepoForControllerTest();
-      final service = _ReaderServiceSpy();
-      final writer = _ReadingStateWriterSpy(repository);
-      final container = ProviderContainer(
-        overrides: [
-          comicRepositoryProvider.overrideWithValue(repository),
-          comicReadingStateWriterProvider.overrideWithValue(writer),
-          comicReaderFeatureFlagsProvider.overrideWithValue(
-            ComicReaderFeatureFlags.defaults.copyWith(
-              readerStrictCompleteRead: false,
-            ),
+  test('strict complete flag disabled allows last visible page without decode gate', () async {
+    final repository = _ReaderRepoForControllerTest();
+    final service = _ReaderServiceSpy();
+    final writer = _ReadingStateWriterSpy(repository);
+    final container = ProviderContainer(
+      overrides: [
+        comicRepositoryProvider.overrideWithValue(repository),
+        comicReadingStateWriterProvider.overrideWithValue(writer),
+        comicReaderFeatureFlagsProvider.overrideWithValue(
+          ComicReaderFeatureFlags.defaults.copyWith(
+            readerStrictCompleteRead: false,
           ),
-          comicReaderServiceProvider.overrideWith((ref) async => service),
-          comicDownloadServiceProvider.overrideWithValue(
-            _NoopComicDownloadService(),
-          ),
-          imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
-        ],
-      );
-      addTearDown(container.dispose);
+        ),
+        comicReaderServiceProvider.overrideWith((ref) async => service),
+        comicDownloadServiceProvider.overrideWithValue(
+          _NoopComicDownloadService(),
+        ),
+        imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
+      ],
+    );
+    addTearDown(container.dispose);
 
-      const args = ComicReaderArgs(
-        comicId: 'yamibo:100',
-        episodeId: 'yamibo:100:101',
-      );
-      await container.read(comicReaderControllerProvider(args).future);
+    const args = ComicReaderArgs(
+      comicId: 'yamibo:100',
+      episodeId: 'yamibo:100:101',
+    );
+    await container.read(comicReaderControllerProvider(args).future);
 
-      await container
-          .read(comicReaderControllerProvider(args).notifier)
-          .onImageVisible(4);
+    await container
+        .read(comicReaderControllerProvider(args).notifier)
+        .onImageVisible(4);
 
-      expect(writer.completedEpisodeIds, <String>['yamibo:100:101']);
-    },
-  );
+    expect(writer.completedEpisodeIds, <String>['yamibo:100:101']);
+  });
 
   test('toggleBookmark persists bookmark state', () async {
     final repository = _ReaderRepoForControllerTest();
@@ -1628,6 +1620,60 @@ void main() {
     expect(service.fetchEpisodeImagesCalls, isEmpty);
     expect(repository.cacheStatusWrites, isEmpty);
   });
+
+  test(
+    'flushPendingProgress persists debounced progress immediately',
+    () async {
+      final repository = _ReaderRepoForControllerTest();
+      final service = _ReaderServiceSpy();
+      final writer = _ReadingStateWriterSpy(repository);
+      final container = ProviderContainer(
+        overrides: [
+          comicRepositoryProvider.overrideWithValue(repository),
+          comicReadingStateWriterProvider.overrideWithValue(writer),
+          comicReaderServiceProvider.overrideWith((ref) async => service),
+          comicDownloadServiceProvider.overrideWithValue(
+            _NoopComicDownloadService(),
+          ),
+          imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
+        ],
+      );
+      addTearDown(container.dispose);
+      const args = ComicReaderArgs(
+        comicId: 'yamibo:100',
+        episodeId: 'yamibo:100:101',
+      );
+      final subscription = container.listen(
+        comicReaderControllerProvider(args),
+        (_, _) {},
+      );
+      addTearDown(subscription.close);
+      await container.read(comicReaderControllerProvider(args).future);
+      final controller = container.read(
+        comicReaderControllerProvider(args).notifier,
+      );
+
+      // Without pending debounced progress, flush is a no-op.
+      await controller.flushPendingProgress();
+      expect(repository.progressWrites, isEmpty);
+
+      await controller.onScrollProgress(
+        currentIndex: 3,
+        scrollOffset: 420,
+        expectedEpisodeId: 'yamibo:100:101',
+      );
+      expect(repository.progressWrites, isEmpty);
+
+      await controller.flushPendingProgress();
+      expect(repository.progressWrites, hasLength(1));
+      expect(repository.progressWrites.single.imageIndex, 3);
+      expect(repository.progressWrites.single.scrollOffset, 420);
+
+      // Calling flush again does not duplicate the write.
+      await controller.flushPendingProgress();
+      expect(repository.progressWrites, hasLength(1));
+    },
+  );
 
   test('refresh replaces image URLs and preserves the current image', () async {
     final repository = _ReaderRepoForControllerTest();

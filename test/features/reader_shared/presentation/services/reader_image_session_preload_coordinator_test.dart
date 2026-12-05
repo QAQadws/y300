@@ -663,6 +663,155 @@ void main() {
       expect(service.decodedSpecs, isEmpty);
       expect(service.diskSpecs, isEmpty);
     });
+
+    testWidgets(
+      'failed preload is not recorded as finished and can be re-scheduled after clearFailedTasks',
+      (tester) async {
+        final store = ReaderImageSessionStore();
+        addTearDown(store.dispose);
+        final metrics = ReaderPerformanceMetricsCollector();
+        final coordinator = ReaderImageSessionPreloadCoordinator(
+          sessionStore: store,
+          performanceMetrics: metrics,
+        );
+        addTearDown(coordinator.dispose);
+        final content = _content(count: 1);
+        coordinator.resetSession(
+          readerOwnerId: content.ownerId,
+          items: content.items,
+        );
+        final binding = store.bindingFor(content.items.single);
+        final service = _SequentialPrecacheService(<ForumImagePrecacheResult>[
+          const ForumImagePrecacheResult(
+            success: false,
+            failureReason: 'network_error',
+          ),
+          const ForumImagePrecacheResult(
+            success: true,
+            decoded: true,
+            cacheKey: 'cache-0',
+            localPath: '/cache/recovered.jpg',
+          ),
+        ]);
+        late BuildContext readerContext;
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) {
+              readerContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.idle,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        await tester.pump();
+        expect(binding.value.status, ReaderImageSessionStatus.failed);
+        expect(service.decodedSpecs, hasLength(1));
+
+        // While failed cooldown is active, another ordinary window does not
+        // spam retries or falsely report a cache hit.
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.idle,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        await tester.pump();
+        expect(service.decodedSpecs, hasLength(1));
+        expect(metrics.snapshot.preloadHitCount, 0);
+
+        // After clearing failed tasks (e.g. foreground resume), the window can
+        // schedule the image again and recover it.
+        coordinator.clearFailedTasks();
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.idle,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        await tester.pump();
+        expect(service.decodedSpecs, hasLength(2));
+        expect(binding.value.status, ReaderImageSessionStatus.decoded);
+        expect(binding.value.localPath, '/cache/recovered.jpg');
+      },
+    );
+
+    testWidgets(
+      'pauseBackgroundPreloads cancels non-retry work without marking slots failed',
+      (tester) async {
+        final store = ReaderImageSessionStore();
+        addTearDown(store.dispose);
+        final service = _ScopedBlockingPrecacheService();
+        final coordinator = ReaderImageSessionPreloadCoordinator(
+          policy: const ReaderImageSessionPreloadPolicy(maxConcurrentTasks: 1),
+          sessionStore: store,
+        );
+        addTearDown(coordinator.dispose);
+        final content = _content(count: 3);
+        coordinator.resetSession(
+          readerOwnerId: content.ownerId,
+          items: content.items,
+        );
+        final binding0 = store.bindingFor(content.items[0]);
+        final binding1 = store.bindingFor(content.items[1]);
+        late BuildContext readerContext;
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) {
+              readerContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.forward,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        expect(coordinator.runningTaskCount, 1);
+        expect(coordinator.pendingTaskCount, 2);
+
+        coordinator.pauseBackgroundPreloads();
+        expect(coordinator.pendingTaskCount, 0);
+        expect(service.scopes.single.isActive, isFalse);
+
+        service.completeNext(ForumImagePrecacheResult.cancelled);
+        await tester.pump();
+
+        expect(binding0.value.status, ReaderImageSessionStatus.idle);
+        expect(binding1.value.status, ReaderImageSessionStatus.idle);
+        expect(coordinator.runningTaskCount, 0);
+
+        // Resubmitting after resume should schedule the cancelled image again.
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.forward,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        expect(
+          service.startedSpecs.where((s) => s.imageIndex == 0),
+          hasLength(2),
+        );
+      },
+    );
   });
 }
 
@@ -851,5 +1000,59 @@ class _SequentialPrecacheService implements ForumImagePrecacheService {
   }) async {
     decodedSpecs.add(spec);
     return results.removeAt(0);
+  }
+}
+
+class _ScopedBlockingPrecacheService
+    implements ForumImagePrecacheService, ScopedForumImagePrecacheService {
+  final startedSpecs = <ForumImageLoadSpec>[];
+  final scopes = <ForumImageWorkScope>[];
+  final _completers = <Completer<ForumImagePrecacheResult>>[];
+
+  void completeNext([
+    ForumImagePrecacheResult result = const ForumImagePrecacheResult(
+      success: true,
+    ),
+  ]) {
+    final completer = _completers.firstWhere((item) => !item.isCompleted);
+    completer.complete(result);
+  }
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCached(ForumImageLoadSpec spec) =>
+      _start(spec, null);
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecoded({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    Size? expectedDisplaySize,
+  }) => _start(spec, null);
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCachedScoped(
+    ForumImageLoadSpec spec, {
+    required ForumImageWorkScope scope,
+  }) => _start(spec, scope);
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecodedScoped({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    required ForumImageWorkScope scope,
+    Size? expectedDisplaySize,
+  }) => _start(spec, scope);
+
+  Future<ForumImagePrecacheResult> _start(
+    ForumImageLoadSpec spec,
+    ForumImageWorkScope? scope,
+  ) {
+    startedSpecs.add(spec);
+    if (scope != null) {
+      scopes.add(scope);
+    }
+    final completer = Completer<ForumImagePrecacheResult>();
+    _completers.add(completer);
+    return completer.future;
   }
 }

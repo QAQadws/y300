@@ -3,7 +3,7 @@ import 'package:y300/features/cache/domain/services/forum_image_precache_service
 import 'package:y300/features/reader_shared/domain/continuous_image/continuous_image.dart';
 import 'package:y300/features/reader_shared/domain/image_session/reader_image_session.dart';
 
-enum ReaderImageSessionStatus { idle, diskReady, decoded, failed }
+enum ReaderImageSessionStatus { idle, retrying, diskReady, decoded, failed }
 
 @immutable
 class ReaderImageSessionEntry {
@@ -18,6 +18,8 @@ class ReaderImageSessionEntry {
     this.status = ReaderImageSessionStatus.idle,
     this.decoded = false,
     this.failureReason,
+    this.retryToken = 0,
+    this.lastFailedRetryToken = 0,
   });
 
   final String readerOwnerId;
@@ -30,13 +32,28 @@ class ReaderImageSessionEntry {
   final ReaderImageSessionStatus status;
   final bool decoded;
   final String? failureReason;
+  final int retryToken;
+  final int lastFailedRetryToken;
+
+  bool get isRetrying => status == ReaderImageSessionStatus.retrying;
+
+  bool get isFailed => status == ReaderImageSessionStatus.failed;
+
+  bool get hasFailedExplicitRetry =>
+      status == ReaderImageSessionStatus.failed &&
+      localPath == null &&
+      lastFailedRetryToken > 0 &&
+      lastFailedRetryToken == retryToken;
 
   ReaderImageSessionEntry copyWith({
     String? localPath,
+    bool clearLocalPath = false,
     ReaderImageSessionStatus? status,
     bool? decoded,
     String? failureReason,
     bool clearFailureReason = false,
+    int? retryToken,
+    int? lastFailedRetryToken,
   }) {
     return ReaderImageSessionEntry(
       readerOwnerId: readerOwnerId,
@@ -45,12 +62,14 @@ class ReaderImageSessionEntry {
       sourceUrl: sourceUrl,
       cacheKey: cacheKey,
       generation: generation,
-      localPath: localPath ?? this.localPath,
+      localPath: clearLocalPath ? null : (localPath ?? this.localPath),
       status: status ?? this.status,
       decoded: decoded ?? this.decoded,
       failureReason: clearFailureReason
           ? null
           : (failureReason ?? this.failureReason),
+      retryToken: retryToken ?? this.retryToken,
+      lastFailedRetryToken: lastFailedRetryToken ?? this.lastFailedRetryToken,
     );
   }
 }
@@ -82,6 +101,22 @@ class ReaderImageSessionBinding
       itemId: value.itemId,
       generation: value.generation,
       localPath: localPath,
+    );
+  }
+
+  bool markDisplayFailed() {
+    return _store.markDisplayFailed(
+      readerOwnerId: value.readerOwnerId,
+      itemId: value.itemId,
+      generation: value.generation,
+    );
+  }
+
+  bool markDisplayRendered() {
+    return _store.markDisplayRendered(
+      readerOwnerId: value.readerOwnerId,
+      itemId: value.itemId,
+      generation: value.generation,
     );
   }
 }
@@ -162,24 +197,45 @@ class ReaderImageSessionStore {
     }
     final current = slot.notifier.value;
     final localPath = _normalize(result.localPath);
-    if (!result.success && (current.localPath != null || current.decoded)) {
+    if (!result.success) {
+      if (current.isRetrying) {
+        slot.notifier.value = current.copyWith(
+          clearLocalPath: true,
+          status: ReaderImageSessionStatus.failed,
+          decoded: false,
+          failureReason: result.failureReason,
+          lastFailedRetryToken: current.retryToken,
+        );
+        return true;
+      }
+      if (current.localPath != null || current.decoded) {
+        return true;
+      }
+      final next = current.copyWith(
+        status: ReaderImageSessionStatus.failed,
+        decoded: false,
+        failureReason: result.failureReason,
+      );
+      if (next.status == current.status &&
+          next.decoded == current.decoded &&
+          next.failureReason == current.failureReason) {
+        return true;
+      }
+      slot.notifier.value = next;
       return true;
     }
     final decoded =
         current.decoded ||
         result.decoded ||
         kind == ReaderImageSessionPreloadKind.decoded;
-    final status = result.success
-        ? (decoded
-              ? ReaderImageSessionStatus.decoded
-              : ReaderImageSessionStatus.diskReady)
-        : ReaderImageSessionStatus.failed;
+    final status = decoded
+        ? ReaderImageSessionStatus.decoded
+        : ReaderImageSessionStatus.diskReady;
     final next = current.copyWith(
       localPath: localPath,
       status: status,
       decoded: decoded,
-      failureReason: result.success ? null : result.failureReason,
-      clearFailureReason: result.success,
+      clearFailureReason: true,
     );
     if (next.localPath == current.localPath &&
         next.status == current.status &&
@@ -189,6 +245,131 @@ class ReaderImageSessionStore {
     }
     slot.notifier.value = next;
     return true;
+  }
+
+  bool beginRetry({
+    required String readerOwnerId,
+    required String itemId,
+    required int generation,
+  }) {
+    if (!_isCurrent(readerOwnerId, generation)) {
+      return false;
+    }
+    final slot = _slots[itemId];
+    if (slot == null) {
+      return false;
+    }
+    final current = slot.notifier.value;
+    if (current.isRetrying) {
+      return false;
+    }
+    slot.notifier.value = current.copyWith(
+      status: ReaderImageSessionStatus.retrying,
+      decoded: false,
+      clearFailureReason: true,
+      retryToken: current.retryToken + 1,
+    );
+    return true;
+  }
+
+  bool finishRetryFailed({
+    required String readerOwnerId,
+    required String itemId,
+    required int generation,
+    String? failureReason,
+  }) {
+    if (!_isCurrent(readerOwnerId, generation)) {
+      return false;
+    }
+    final slot = _slots[itemId];
+    if (slot == null) {
+      return false;
+    }
+    final current = slot.notifier.value;
+    if (!current.isRetrying) {
+      return false;
+    }
+    slot.notifier.value = current.copyWith(
+      clearLocalPath: true,
+      status: ReaderImageSessionStatus.failed,
+      decoded: false,
+      failureReason: failureReason,
+      lastFailedRetryToken: current.retryToken,
+    );
+    return true;
+  }
+
+  bool markDisplayFailed({
+    required String readerOwnerId,
+    required String itemId,
+    required int generation,
+  }) {
+    if (!_isCurrent(readerOwnerId, generation)) {
+      return false;
+    }
+    final slot = _slots[itemId];
+    if (slot == null) {
+      return false;
+    }
+    final current = slot.notifier.value;
+    if (current.isRetrying) {
+      return false;
+    }
+    if (current.status == ReaderImageSessionStatus.failed &&
+        current.localPath == null &&
+        !current.decoded) {
+      return true;
+    }
+    slot.notifier.value = current.copyWith(
+      clearLocalPath: true,
+      status: ReaderImageSessionStatus.failed,
+      decoded: false,
+    );
+    return true;
+  }
+
+  bool markDisplayRendered({
+    required String readerOwnerId,
+    required String itemId,
+    required int generation,
+  }) {
+    if (!_isCurrent(readerOwnerId, generation)) {
+      return false;
+    }
+    final slot = _slots[itemId];
+    if (slot == null) {
+      return false;
+    }
+    final current = slot.notifier.value;
+    if (current.isRetrying) {
+      return false;
+    }
+    if (current.status == ReaderImageSessionStatus.decoded &&
+        current.decoded &&
+        current.failureReason == null) {
+      return true;
+    }
+    slot.notifier.value = current.copyWith(
+      status: ReaderImageSessionStatus.decoded,
+      decoded: true,
+      clearFailureReason: true,
+    );
+    return true;
+  }
+
+  List<int> failedItemIndices() {
+    if (_disposed || _slots.isEmpty) {
+      return const <int>[];
+    }
+    final indices = <int>[];
+    for (final slot in _slots.values) {
+      final entry = slot.notifier.value;
+      if (entry.status == ReaderImageSessionStatus.failed) {
+        indices.add(entry.imageIndex);
+      }
+    }
+    indices.sort();
+    return indices;
   }
 
   bool promoteLocalPath({
@@ -206,6 +387,9 @@ class ReaderImageSessionStore {
       return false;
     }
     final current = slot.notifier.value;
+    if (current.isRetrying) {
+      return false;
+    }
     if (current.localPath == normalizedPath &&
         current.status != ReaderImageSessionStatus.failed) {
       return true;
