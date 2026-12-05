@@ -321,8 +321,12 @@ class ComicReaderController extends AsyncNotifier<ComicReaderViewState> {
     final readerService = _readerService;
     final imageRecovery = ComicReaderImageRecoveryCoordinator(
       probeEpisode: (sourceTid) async {
-        await readerService.fetchEpisodeImages(sourceTid);
+        final result = await readerService.fetchEpisodeImages(sourceTid);
+        if (result is ComicEpisodeImagesFetchFailed) {
+          throw StateError('comic_probe_failed:${result.reason}');
+        }
       },
+      manualProbeSuccessCooldown: const Duration(seconds: 10),
     );
     _imageRecovery = imageRecovery;
     _downloadService = ref.read(comicDownloadServiceProvider);
@@ -1136,6 +1140,13 @@ class ComicReaderController extends AsyncNotifier<ComicReaderViewState> {
     if (automaticRetry != null) {
       unawaited(_retryImageAfterAutomaticProbe(automaticRetry));
     }
+  }
+
+  /// Prepares for backgrounding by invalidating recent probe cooldowns and
+  /// flushing any debounced reading progress.
+  void onAppPaused() {
+    _imageRecovery.invalidateProbeCooldown();
+    unawaited(flushPendingProgress());
   }
 
   /// Flushes any debounced reading progress when the app moves to background.

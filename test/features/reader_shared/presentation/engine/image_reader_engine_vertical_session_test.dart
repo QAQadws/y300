@@ -541,6 +541,98 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'successful manual retry cascades recovery to other failed images in the active window',
+    (tester) async {
+      final service = _ControlledPrecache();
+      final capability = _Capability(count: 6);
+      final active = ValueNotifier(capability);
+      addTearDown(active.dispose);
+      await tester.pumpWidget(_host(active, precache: service));
+      await tester.pumpAndSettle();
+
+      // Fail all initial preloads in window [0..3].
+      while (service.pending.any((c) => !c.isCompleted)) {
+        for (final completer in List.of(service.pending)) {
+          if (!completer.isCompleted) {
+            completer.complete(
+              const ForumImagePrecacheResult(
+                success: false,
+                failureReason: 'waf',
+              ),
+            );
+          }
+        }
+        await tester.pump();
+      }
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+
+      // User taps retry only on image 0.
+      capability.retries[0]!();
+      await tester.pump();
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.retrying,
+      );
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.failed,
+      );
+
+      // Complete image 0 retry as success -> nearby failed images automatically start retrying.
+      final idx0 = service.pending.length - 1;
+      service.pending[idx0].complete(
+        const ForumImagePrecacheResult(
+          success: true,
+          decoded: true,
+          cacheKey: 'first-0',
+          localPath: '/cache/first-0.jpg',
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        capability.bindings[0]!.value.status,
+        ReaderImageSessionStatus.decoded,
+      );
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.retrying,
+      );
+
+      // Complete cascaded retries -> image 1 also recovers without a second tap.
+      while (service.pending.any((c) => !c.isCompleted)) {
+        for (var i = 0; i < service.pending.length; i++) {
+          final completer = service.pending[i];
+          if (!completer.isCompleted) {
+            final spec = service.specs[i];
+            completer.complete(
+              ForumImagePrecacheResult(
+                success: true,
+                decoded: true,
+                cacheKey: spec.cacheKey,
+                localPath: '/cache/${spec.cacheKey}.jpg',
+              ),
+            );
+          }
+        }
+        await tester.pump();
+      }
+      expect(
+        capability.bindings[1]!.value.status,
+        ReaderImageSessionStatus.decoded,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 ScrollController _scroll(WidgetTester tester) =>

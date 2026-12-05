@@ -27,12 +27,14 @@ class DefaultForumImagePrecacheService
     implements
         ForumImagePrecacheService,
         BoundedForumImagePrecacheService,
+        PrioritizedForumImagePrecacheService,
         RetryableForumImagePrecacheService {
   DefaultForumImagePrecacheService({
     required ImageCacheService imageCacheService,
     required ForumImageRequestResolver imageRequestResolver,
     int maxConcurrentDiskTasks = 2,
     int maxConcurrentDecodeTasks = 1,
+    int highPriorityDiskBurst = 1,
     EncodedImageDimensionProbe? dimensionProbe,
     ForumImageProviderBuilder imageProviderBuilder =
         defaultForumPrecacheImageProviderBuilder,
@@ -41,7 +43,10 @@ class DefaultForumImagePrecacheService
   }) : _imageCacheService = imageCacheService,
        _imageRequestResolver = imageRequestResolver,
        _dimensionProbe = dimensionProbe ?? SerialEncodedImageDimensionProbe(),
-       _diskGate = _AsyncGate(maxConcurrentDiskTasks),
+       _diskGate = _AsyncGate(
+         maxConcurrentDiskTasks,
+         highPriorityBurst: highPriorityDiskBurst,
+       ),
        _decodeGate = _AsyncGate(maxConcurrentDecodeTasks),
        _imageProviderBuilder = imageProviderBuilder,
        _precacheInvoker = precacheInvoker;
@@ -68,7 +73,11 @@ class DefaultForumImagePrecacheService
 
   @override
   Future<ForumImagePrecacheResult> ensureDiskCached(ForumImageLoadSpec spec) {
-    return _ensureDiskCachedForScope(spec, scope: null);
+    return _ensureDiskCachedForScope(
+      spec,
+      scope: null,
+      priority: ForumImagePrecachePriority.normal,
+    );
   }
 
   @override
@@ -76,12 +85,26 @@ class DefaultForumImagePrecacheService
     ForumImageLoadSpec spec, {
     required ForumImageWorkScope scope,
   }) {
-    return _ensureDiskCachedForScope(spec, scope: scope);
+    return _ensureDiskCachedForScope(
+      spec,
+      scope: scope,
+      priority: ForumImagePrecachePriority.normal,
+    );
+  }
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCachedPrioritized(
+    ForumImageLoadSpec spec, {
+    required ForumImageWorkScope scope,
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  }) {
+    return _ensureDiskCachedForScope(spec, scope: scope, priority: priority);
   }
 
   Future<ForumImagePrecacheResult> _ensureDiskCachedForScope(
     ForumImageLoadSpec spec, {
     required ForumImageWorkScope? scope,
+    required ForumImagePrecachePriority priority,
   }) {
     if (scope != null && !scope.isActive) {
       return Future<ForumImagePrecacheResult>.value(
@@ -109,24 +132,26 @@ class DefaultForumImagePrecacheService
     final existing = _diskTasks[key];
     if (existing != null) {
       existing.addConsumer(() => scope == null || scope.isActive);
+      if (priority == ForumImagePrecachePriority.high) {
+        existing.promote();
+      }
       return _resultForScope(existing.future, scope);
     }
     final shared = _SharedForumImageDecodeTask(
       () => scope == null || scope.isActive,
     );
-    late final Future<ForumImagePrecacheResult> task;
-    task = _diskGate
-        .run(
-          () => shared.hasActiveConsumer
-              ? _ensureDiskCached(request)
-              : Future.value(ForumImagePrecacheResult.cancelled),
-        )
-        .whenComplete(() {
-          if (identical(_diskTasks[key], shared)) {
-            _diskTasks.remove(key);
-          }
-        });
-    shared.future = task;
+    final ticket = _diskGate.enqueue(
+      () => shared.hasActiveConsumer
+          ? _ensureDiskCached(request)
+          : Future.value(ForumImagePrecacheResult.cancelled),
+      priority: priority,
+    );
+    final task = ticket.future.whenComplete(() {
+      if (identical(_diskTasks[key], shared)) {
+        _diskTasks.remove(key);
+      }
+    });
+    shared.attach(future: task, promote: ticket.promote);
     _diskTasks[key] = shared;
     return _resultForScope(task, scope);
   }
@@ -154,6 +179,7 @@ class DefaultForumImagePrecacheService
       expectedDisplaySize: expectedDisplaySize,
       scope: null,
       maxDecodedBytes: maxDecodedBytes,
+      priority: ForumImagePrecachePriority.normal,
     );
   }
 
@@ -171,6 +197,26 @@ class DefaultForumImagePrecacheService
       expectedDisplaySize: expectedDisplaySize,
       scope: scope,
       maxDecodedBytes: maxDecodedBytes,
+      priority: ForumImagePrecachePriority.normal,
+    );
+  }
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecodedPrioritized({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    required ForumImageWorkScope scope,
+    Size? expectedDisplaySize,
+    int? maxDecodedBytes,
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  }) {
+    return _precacheDecodedForScope(
+      context: context,
+      spec: spec,
+      expectedDisplaySize: expectedDisplaySize,
+      scope: scope,
+      maxDecodedBytes: maxDecodedBytes,
+      priority: priority,
     );
   }
 
@@ -180,6 +226,7 @@ class DefaultForumImagePrecacheService
     required Size? expectedDisplaySize,
     required ForumImageWorkScope? scope,
     required int? maxDecodedBytes,
+    required ForumImagePrecachePriority priority,
   }) async {
     if (scope != null && !scope.isActive) {
       return ForumImagePrecacheResult.cancelled;
@@ -199,9 +246,11 @@ class DefaultForumImagePrecacheService
         failureReason: 'no_cache_request',
       );
     }
-    final disk = scope == null
-        ? await ensureDiskCached(spec)
-        : await ensureDiskCachedScoped(spec, scope: scope);
+    final disk = await _ensureDiskCachedForScope(
+      spec,
+      scope: scope,
+      priority: priority,
+    );
     if (scope != null && !scope.isActive) {
       return ForumImagePrecacheResult.cancelled;
     }
@@ -283,28 +332,30 @@ class DefaultForumImagePrecacheService
     final existing = _decodeTasks[decodeKey];
     if (existing != null) {
       existing.addConsumer(requesterIsActive);
+      if (priority == ForumImagePrecachePriority.high) {
+        existing.promote();
+      }
       final result = await existing.future;
       return requesterIsActive() ? result : ForumImagePrecacheResult.cancelled;
     }
     final sharedTask = _SharedForumImageDecodeTask(requesterIsActive);
-    late final Future<ForumImagePrecacheResult> task;
-    task = _decodeGate
-        .run(
-          () => _precacheDecoded(
-            config: config,
-            provider: provider,
-            request: request,
-            disk: disk,
-            localPath: localPath,
-            hasActiveConsumer: () => sharedTask.hasActiveConsumer,
-          ),
-        )
-        .whenComplete(() {
-          if (identical(_decodeTasks[decodeKey], sharedTask)) {
-            _decodeTasks.remove(decodeKey);
-          }
-        });
-    sharedTask.future = task;
+    final ticket = _decodeGate.enqueue(
+      () => _precacheDecoded(
+        config: config,
+        provider: provider,
+        request: request,
+        disk: disk,
+        localPath: localPath,
+        hasActiveConsumer: () => sharedTask.hasActiveConsumer,
+      ),
+      priority: priority,
+    );
+    final task = ticket.future.whenComplete(() {
+      if (identical(_decodeTasks[decodeKey], sharedTask)) {
+        _decodeTasks.remove(decodeKey);
+      }
+    });
+    sharedTask.attach(future: task, promote: ticket.promote);
     _decodeTasks[decodeKey] = sharedTask;
     final result = await task;
     return requesterIsActive() ? result : ForumImagePrecacheResult.cancelled;
@@ -375,8 +426,19 @@ final class _SharedForumImageDecodeTask {
 
   final List<bool Function()> _consumers;
   late Future<ForumImagePrecacheResult> future;
+  VoidCallback? _promoteQueued;
 
   bool get hasActiveConsumer => _consumers.any((isActive) => isActive());
+
+  void attach({
+    required Future<ForumImagePrecacheResult> future,
+    required VoidCallback promote,
+  }) {
+    this.future = future;
+    _promoteQueued = promote;
+  }
+
+  void promote() => _promoteQueued?.call();
 
   void addConsumer(bool Function() isActive) {
     _consumers.add(isActive);
@@ -431,24 +493,61 @@ Future<void> defaultForumImagePrecacheInvoker(
   return completer.future;
 }
 
+class _GateTicket<T> {
+  const _GateTicket({required this.future, required this.promote});
+
+  final Future<T> future;
+  final VoidCallback promote;
+}
+
 class _AsyncGate {
-  _AsyncGate(int maxConcurrent)
-    : _maxConcurrent = maxConcurrent <= 0 ? 1 : maxConcurrent;
+  _AsyncGate(int maxConcurrent, {int highPriorityBurst = 0})
+    : _maxConcurrent = maxConcurrent <= 0 ? 1 : maxConcurrent,
+      _highPriorityBurst = highPriorityBurst < 0 ? 0 : highPriorityBurst;
 
   final int _maxConcurrent;
+  final int _highPriorityBurst;
   var _running = 0;
-  final List<_QueuedTask<Object?>> _queue = <_QueuedTask<Object?>>[];
+  final List<_QueuedTask<Object?>> _highQueue = <_QueuedTask<Object?>>[];
+  final List<_QueuedTask<Object?>> _normalQueue = <_QueuedTask<Object?>>[];
 
-  Future<T> run<T>(Future<T> Function() task) {
+  _GateTicket<T> enqueue<T>(
+    Future<T> Function() task, {
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  }) {
     final completer = Completer<T>();
-    _queue.add(_QueuedTask<T>(task, completer) as _QueuedTask<Object?>);
+    final item = _QueuedTask<T>(task, completer) as _QueuedTask<Object?>;
+    if (priority == ForumImagePrecachePriority.high) {
+      _highQueue.add(item);
+    } else {
+      _normalQueue.add(item);
+    }
     _drain();
-    return completer.future;
+    return _GateTicket<T>(
+      future: completer.future,
+      promote: () => _promote(item),
+    );
+  }
+
+  void _promote(_QueuedTask<Object?> item) {
+    final index = _normalQueue.indexOf(item);
+    if (index < 0) {
+      return;
+    }
+    _normalQueue.removeAt(index);
+    _highQueue.add(item);
+    _drain();
   }
 
   void _drain() {
-    while (_running < _maxConcurrent && _queue.isNotEmpty) {
-      final item = _queue.removeAt(0);
+    while (_highQueue.isNotEmpty &&
+        _running < _maxConcurrent + _highPriorityBurst) {
+      final item = _highQueue.removeAt(0);
+      _running += 1;
+      unawaited(_runItem(item));
+    }
+    while (_normalQueue.isNotEmpty && _running < _maxConcurrent) {
+      final item = _normalQueue.removeAt(0);
       _running += 1;
       unawaited(_runItem(item));
     }

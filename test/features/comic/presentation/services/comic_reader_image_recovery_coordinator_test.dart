@@ -192,6 +192,67 @@ void main() {
       expect(retry.claimRetry(), isTrue);
     },
   );
+
+  test('manual probe cooldown skips redundant probes after success until expiry or invalidation', () async {
+    var currentTime = DateTime(2026, 12, 5, 12, 0, 0);
+    final probe = _Probe();
+    final recovery = ComicReaderImageRecoveryCoordinator(
+      probeEpisode: probe.call,
+      manualProbeSuccessCooldown: const Duration(seconds: 10),
+      now: () => currentTime,
+    );
+    final session = _open(recovery);
+
+    final first = recovery.prepareManualRetry(
+      session: session,
+      imageIndex: 0,
+      imageUrl: 'image-0',
+    );
+    expect(probe.tids, ['source-A']);
+    probe.pending.single.complete();
+    await first;
+
+    // Within cooldown, a second manual retry reuses the verified session.
+    currentTime = currentTime.add(const Duration(seconds: 4));
+    await recovery.prepareManualRetry(
+      session: session,
+      imageIndex: 1,
+      imageUrl: 'image-1',
+    );
+    expect(probe.tids, ['source-A']);
+
+    // Invalidation (e.g. background pause) forces a fresh probe on next retry.
+    recovery.invalidateProbeCooldown();
+    final afterPause = recovery.prepareManualRetry(
+      session: session,
+      imageIndex: 1,
+      imageUrl: 'image-1',
+    );
+    expect(probe.tids, ['source-A', 'source-A']);
+    probe.pending.last.completeError(StateError('probe failed'));
+    await afterPause;
+
+    // Failed probe does not enter cooldown.
+    final afterFailure = recovery.prepareManualRetry(
+      session: session,
+      imageIndex: 2,
+      imageUrl: 'image-2',
+    );
+    expect(probe.tids, ['source-A', 'source-A', 'source-A']);
+    probe.pending.last.complete();
+    await afterFailure;
+
+    // Expiry allows a fresh probe again.
+    currentTime = currentTime.add(const Duration(seconds: 11));
+    final afterExpiry = recovery.prepareManualRetry(
+      session: session,
+      imageIndex: 3,
+      imageUrl: 'image-3',
+    );
+    expect(probe.tids, ['source-A', 'source-A', 'source-A', 'source-A']);
+    probe.pending.last.complete();
+    await afterExpiry;
+  });
 }
 
 ComicReaderImageRecoverySession _open(

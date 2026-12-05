@@ -531,9 +531,23 @@ class ReaderImageSessionPreloadCoordinator {
           when task.force) {
         retryable.allowRetry(task.request.spec);
       }
+      final priority =
+          task.role == _ReaderImagePreparationRole.retry ||
+              task.role == _ReaderImagePreparationRole.seek
+          ? ForumImagePrecachePriority.high
+          : ForumImagePrecachePriority.normal;
       switch (task.request.kind) {
         case ReaderImageSessionPreloadKind.decoded:
           if (task.precacheService
+              case final PrioritizedForumImagePrecacheService prioritized) {
+            result = await prioritized.precacheDecodedPrioritized(
+              context: task.context,
+              spec: task.request.spec,
+              expectedDisplaySize: task.expectedDisplaySize,
+              scope: task.workToken,
+              priority: priority,
+            );
+          } else if (task.precacheService
               case final ScopedForumImagePrecacheService scoped) {
             result = await scoped.precacheDecodedScoped(
               context: task.context,
@@ -550,6 +564,13 @@ class ReaderImageSessionPreloadCoordinator {
           }
         case ReaderImageSessionPreloadKind.disk:
           if (task.precacheService
+              case final PrioritizedForumImagePrecacheService prioritized) {
+            result = await prioritized.ensureDiskCachedPrioritized(
+              task.request.spec,
+              scope: task.workToken,
+              priority: priority,
+            );
+          } else if (task.precacheService
               case final ScopedForumImagePrecacheService scoped) {
             result = await scoped.ensureDiskCachedScoped(
               task.request.spec,

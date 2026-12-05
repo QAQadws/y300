@@ -648,7 +648,7 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
         ),
         onRetry: () {
           if (_isCurrentImageSession(session)) {
-            unawaited(_retrySessionImage(index));
+            unawaited(_retrySessionImage(index, cascadeOnSuccess: true));
           }
         },
       ),
@@ -2450,7 +2450,10 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
     );
   }
 
-  Future<void> _retrySessionImage(int index) async {
+  Future<void> _retrySessionImage(
+    int index, {
+    bool cascadeOnSuccess = false,
+  }) async {
     final items = _latestItems;
     final content = _capability.content;
     if (!mounted || items.isEmpty || index < 0 || index >= items.length) {
@@ -2517,6 +2520,55 @@ class _ImageReaderEngineState extends ConsumerState<ImageReaderEngine>
         );
       }
       _imageRetryInFlight.remove(retryIdentity);
+    }
+    if (retryCompletedSuccessfully && cascadeOnSuccess) {
+      _cascadeRecoverNearbyFailedImages(
+        succeededIndex: index,
+        expectedSession: session,
+      );
+    }
+  }
+
+  void _cascadeRecoverNearbyFailedImages({
+    required int succeededIndex,
+    required ReaderImageSessionToken? expectedSession,
+  }) {
+    if (!mounted ||
+        !_isAppResumed ||
+        !_isCurrentImageSession(expectedSession) ||
+        _latestItems.isEmpty) {
+      return;
+    }
+    _sessionPreloadCoordinator.clearFailedTasks();
+    final maxItemIndex = _latestItems.length - 1;
+    final focusIndex = _lastKnownIndex.clamp(0, maxItemIndex).toInt();
+    final minIndex =
+        (focusIndex < succeededIndex ? focusIndex : succeededIndex) - 1;
+    final maxIndex =
+        (focusIndex > succeededIndex ? focusIndex : succeededIndex) + 3;
+    final clampedMin = minIndex.clamp(0, maxItemIndex).toInt();
+    final clampedMax = maxIndex.clamp(0, maxItemIndex).toInt();
+    final failedNeighbors =
+        _imageSessionStore
+            .failedItemIndices()
+            .where(
+              (index) =>
+                  index != succeededIndex &&
+                  index >= clampedMin &&
+                  index <= clampedMax,
+            )
+            .toList()
+          ..sort((left, right) {
+            final dist = (left - focusIndex).abs().compareTo(
+              (right - focusIndex).abs(),
+            );
+            if (dist != 0) {
+              return dist;
+            }
+            return right.compareTo(left);
+          });
+    for (final neighborIndex in failedNeighbors) {
+      unawaited(_retrySessionImage(neighborIndex));
     }
   }
 

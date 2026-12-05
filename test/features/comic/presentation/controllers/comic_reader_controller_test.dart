@@ -1675,6 +1675,62 @@ void main() {
     },
   );
 
+  test('manual retry skips redundant probe during cooldown and resets after onAppPaused', () async {
+    final repository = _ReaderRepoForControllerTest();
+    final service = _ReaderServiceSpy();
+    final writer = _ReadingStateWriterSpy(repository);
+    final container = ProviderContainer(
+      overrides: [
+        comicRepositoryProvider.overrideWithValue(repository),
+        comicReadingStateWriterProvider.overrideWithValue(writer),
+        comicReaderServiceProvider.overrideWith((ref) async => service),
+        comicDownloadServiceProvider.overrideWithValue(
+          _NoopComicDownloadService(),
+        ),
+        imageCacheServiceProvider.overrideWithValue(_FakeImageCacheService()),
+      ],
+    );
+    addTearDown(container.dispose);
+    const args = ComicReaderArgs(
+      comicId: 'yamibo:100',
+      episodeId: 'yamibo:100:101',
+    );
+    final subscription = container.listen(
+      comicReaderControllerProvider(args),
+      (_, _) {},
+    );
+    addTearDown(subscription.close);
+    await container.read(comicReaderControllerProvider(args).future);
+    final controller = container.read(
+      comicReaderControllerProvider(args).notifier,
+    );
+
+    // First manual retry probes and succeeds.
+    await controller.prepareImageRetry(
+      expectedEpisodeId: 'yamibo:100:101',
+      imageIndex: 0,
+      imageUrl: 'https://img.test/101-1.jpg',
+    );
+    expect(service.fetchEpisodeImagesCalls, <String>['101']);
+
+    // Immediate second manual retry reuses the recent successful probe.
+    await controller.prepareImageRetry(
+      expectedEpisodeId: 'yamibo:100:101',
+      imageIndex: 1,
+      imageUrl: 'https://img.test/101-2.jpg',
+    );
+    expect(service.fetchEpisodeImagesCalls, <String>['101']);
+
+    // Background pause invalidates probe cooldown so foreground resume probes again.
+    controller.onAppPaused();
+    await controller.prepareImageRetry(
+      expectedEpisodeId: 'yamibo:100:101',
+      imageIndex: 1,
+      imageUrl: 'https://img.test/101-2.jpg',
+    );
+    expect(service.fetchEpisodeImagesCalls, <String>['101', '101']);
+  });
+
   test('refresh replaces image URLs and preserves the current image', () async {
     final repository = _ReaderRepoForControllerTest();
     final service = _ReaderServiceSpy();

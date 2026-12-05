@@ -38,6 +38,31 @@ abstract interface class ScopedForumImagePrecacheService {
   });
 }
 
+enum ForumImagePrecachePriority { normal, high }
+
+/// Optional priority-aware extension used by reader retries and explicit seeks.
+///
+/// High-priority requests jump ahead of queued background prefetches and can
+/// use a bounded fast-lane disk slot so slow background downloads do not stall
+/// the currently visible image.
+abstract interface class PrioritizedForumImagePrecacheService
+    implements ScopedForumImagePrecacheService {
+  Future<ForumImagePrecacheResult> ensureDiskCachedPrioritized(
+    ForumImageLoadSpec spec, {
+    required ForumImageWorkScope scope,
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  });
+
+  Future<ForumImagePrecacheResult> precacheDecodedPrioritized({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    required ForumImageWorkScope scope,
+    Size? expectedDisplaySize,
+    int? maxDecodedBytes,
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  });
+}
+
 /// Optional admission limit for nearby HTML images. Legacy callers and test
 /// Hosts keep their existing unbounded API until they opt in to this port.
 abstract interface class BoundedForumImagePrecacheService

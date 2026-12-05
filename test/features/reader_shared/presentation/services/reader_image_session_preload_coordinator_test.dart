@@ -812,6 +812,67 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'passes high priority for retry and seek tasks and normal for window prefetches',
+      (tester) async {
+        final service = _PrioritizedRecordingPrecacheService();
+        final coordinator = ReaderImageSessionPreloadCoordinator();
+        addTearDown(coordinator.dispose);
+        final content = _content(count: 6);
+        late BuildContext readerContext;
+        await tester.pumpWidget(
+          Builder(
+            builder: (context) {
+              readerContext = context;
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+
+        coordinator.submitWindow(
+          context: readerContext,
+          content: content,
+          focusIndex: 0,
+          scrollDirection: ContinuousImageScrollDirection.forward,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        await tester.pump();
+        expect(
+          service.calls.every(
+            (call) => call.priority == ForumImagePrecachePriority.normal,
+          ),
+          isTrue,
+        );
+
+        service.calls.clear();
+        coordinator.promoteSeekTarget(
+          context: readerContext,
+          content: content,
+          index: 5,
+          capability: _TestCapability(),
+          precacheService: service,
+        );
+        await coordinator.prepareOne(
+          context: readerContext,
+          content: content,
+          index: 0,
+          capability: _TestCapability(),
+          precacheService: service,
+          force: true,
+        );
+        await tester.pump();
+
+        expect(service.calls, hasLength(2));
+        expect(
+          service.calls.every(
+            (call) => call.priority == ForumImagePrecachePriority.high,
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 }
 
@@ -964,6 +1025,79 @@ class _BlockingPrecacheService implements ForumImagePrecacheService {
     final completer = Completer<ForumImagePrecacheResult>();
     _completers.add(completer);
     return completer.future;
+  }
+}
+
+class _PrioritizedRecordingPrecacheService
+    implements ForumImagePrecacheService, PrioritizedForumImagePrecacheService {
+  final calls =
+      <({ForumImageLoadSpec spec, ForumImagePrecachePriority priority})>[];
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCached(ForumImageLoadSpec spec) =>
+      ensureDiskCachedPrioritized(spec, scope: ForumImageWorkToken());
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCachedScoped(
+    ForumImageLoadSpec spec, {
+    required ForumImageWorkScope scope,
+  }) => ensureDiskCachedPrioritized(spec, scope: scope);
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCachedPrioritized(
+    ForumImageLoadSpec spec, {
+    required ForumImageWorkScope scope,
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  }) async {
+    calls.add((spec: spec, priority: priority));
+    return ForumImagePrecacheResult(
+      success: true,
+      cacheKey: spec.cacheKey,
+      localPath: '/cache/${spec.imageIndex}.jpg',
+    );
+  }
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecoded({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    Size? expectedDisplaySize,
+  }) => precacheDecodedPrioritized(
+    context: context,
+    spec: spec,
+    scope: ForumImageWorkToken(),
+    expectedDisplaySize: expectedDisplaySize,
+  );
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecodedScoped({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    required ForumImageWorkScope scope,
+    Size? expectedDisplaySize,
+  }) => precacheDecodedPrioritized(
+    context: context,
+    spec: spec,
+    scope: scope,
+    expectedDisplaySize: expectedDisplaySize,
+  );
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecodedPrioritized({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    required ForumImageWorkScope scope,
+    Size? expectedDisplaySize,
+    int? maxDecodedBytes,
+    ForumImagePrecachePriority priority = ForumImagePrecachePriority.normal,
+  }) async {
+    calls.add((spec: spec, priority: priority));
+    return ForumImagePrecacheResult(
+      success: true,
+      decoded: true,
+      cacheKey: spec.cacheKey,
+      localPath: '/cache/${spec.imageIndex}.jpg',
+    );
   }
 }
 

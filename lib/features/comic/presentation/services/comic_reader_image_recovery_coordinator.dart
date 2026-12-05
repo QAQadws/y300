@@ -5,11 +5,19 @@ typedef _ImageIdentity = ({int imageIndex, String imageUrl});
 final class ComicReaderImageRecoveryCoordinator {
   ComicReaderImageRecoveryCoordinator({
     required Future<void> Function(String sourceTid) probeEpisode,
-  }) : _probeEpisode = probeEpisode;
+    Duration manualProbeSuccessCooldown = Duration.zero,
+    DateTime Function()? now,
+  }) : assert(!manualProbeSuccessCooldown.isNegative),
+       _probeEpisode = probeEpisode,
+       _manualProbeSuccessCooldown = manualProbeSuccessCooldown,
+       _now = now ?? DateTime.now;
 
   final Future<void> Function(String sourceTid) _probeEpisode;
+  final Duration _manualProbeSuccessCooldown;
+  final DateTime Function() _now;
   ComicReaderImageRecoverySession? _session;
   Future<void>? _probe;
+  DateTime? _lastSuccessfulProbeAt;
   final _automaticRetries = <_ImageIdentity, ComicReaderAutomaticImageRetry>{};
   final _manualRetries = <_ImageIdentity>{};
   bool _closed = false;
@@ -50,7 +58,14 @@ final class ComicReaderImageRecoveryCoordinator {
     if (imageIndex != null && imageUrl != null) {
       _manualRetries.add((imageIndex: imageIndex, imageUrl: imageUrl));
     }
+    if (_probe == null && _isWithinManualProbeCooldown()) {
+      return Future.value();
+    }
     return _probeFor(session);
+  }
+
+  void invalidateProbeCooldown() {
+    _lastSuccessfulProbeAt = null;
   }
 
   ComicReaderAutomaticImageRetry? startAutomaticRetry({
@@ -86,7 +101,7 @@ final class ComicReaderImageRecoveryCoordinator {
     final existing = _probe;
     if (existing != null) return existing;
     late final Future<void> probe;
-    probe = _runProbe(session.sourceTid).whenComplete(() {
+    probe = _runProbe(session).whenComplete(() {
       // Retired I/O may still finish after a new session starts another probe.
       if (identical(_probe, probe)) _probe = null;
     });
@@ -94,13 +109,32 @@ final class ComicReaderImageRecoveryCoordinator {
     return probe;
   }
 
-  Future<void> _runProbe(String sourceTid) async {
+  Future<void> _runProbe(ComicReaderImageRecoverySession session) async {
     try {
-      await _probeEpisode(sourceTid);
+      await _probeEpisode(session.sourceTid);
+      if (isCurrent(session)) {
+        _lastSuccessfulProbeAt = _now();
+      }
     } catch (_) {
       // WAF recovery may succeed even when parsing fails; keep direct image
       // retry available. Probe results never replace the image directory.
     }
+  }
+
+  bool _isWithinManualProbeCooldown() {
+    if (_manualProbeSuccessCooldown == Duration.zero) {
+      return false;
+    }
+    final last = _lastSuccessfulProbeAt;
+    if (last == null) {
+      return false;
+    }
+    final age = _now().difference(last);
+    if (age.isNegative || age >= _manualProbeSuccessCooldown) {
+      _lastSuccessfulProbeAt = null;
+      return false;
+    }
+    return true;
   }
 
   bool _canRetry(ComicReaderAutomaticImageRetry retry) =>
@@ -111,6 +145,7 @@ final class ComicReaderImageRecoveryCoordinator {
   void retire() {
     _session = null;
     _probe = null;
+    _lastSuccessfulProbeAt = null;
     _automaticRetries.clear();
     _manualRetries.clear();
   }

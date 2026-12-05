@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import '../../../../test_support/localized_test_app.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/features/cache/domain/models/forum_image_load_spec.dart';
 import 'package:y300/features/cache/domain/models/image_cache_models.dart';
@@ -264,13 +266,12 @@ void main() {
       precacheInvoker: (_, _) async {
         decodeCalls += 1;
       },
-      imageProviderBuilder:
-          ({
-            required localPath,
-            required fit,
-            required expectedDisplaySize,
-            required devicePixelRatio,
-          }) => _FakeImageProvider(localPath),
+      imageProviderBuilder: ({
+        required localPath,
+        required fit,
+        required expectedDisplaySize,
+        required devicePixelRatio,
+      }) => _FakeImageProvider(localPath),
     );
 
     final result = await _pumpAndPrecache(tester, service, _threadSpec());
@@ -327,13 +328,12 @@ void main() {
       imageCacheService: cacheService,
       imageRequestResolver: const DefaultForumImageRequestResolver(),
       precacheInvoker: (_, _) async {},
-      imageProviderBuilder:
-          ({
-            required localPath,
-            required fit,
-            required expectedDisplaySize,
-            required devicePixelRatio,
-          }) => _FakeImageProvider(localPath),
+      imageProviderBuilder: ({
+        required localPath,
+        required fit,
+        required expectedDisplaySize,
+        required devicePixelRatio,
+      }) => _FakeImageProvider(localPath),
     );
 
     await tester.pumpWidget(
@@ -375,13 +375,12 @@ void main() {
       ),
       imageRequestResolver: const DefaultForumImageRequestResolver(),
       precacheInvoker: (_, _) async => decodeCalls += 1,
-      imageProviderBuilder:
-          ({
-            required localPath,
-            required fit,
-            required expectedDisplaySize,
-            required devicePixelRatio,
-          }) => _FakeImageProvider(localPath),
+      imageProviderBuilder: ({
+        required localPath,
+        required fit,
+        required expectedDisplaySize,
+        required devicePixelRatio,
+      }) => _FakeImageProvider(localPath),
     );
     final token = ForumImageWorkToken();
     late Future<ForumImagePrecacheResult> future;
@@ -426,13 +425,12 @@ void main() {
           decodeCalls += 1;
           return decodeCompleter.future;
         },
-        imageProviderBuilder:
-            ({
-              required localPath,
-              required fit,
-              required expectedDisplaySize,
-              required devicePixelRatio,
-            }) => _FakeImageProvider(localPath),
+        imageProviderBuilder: ({
+          required localPath,
+          required fit,
+          required expectedDisplaySize,
+          required devicePixelRatio,
+        }) => _FakeImageProvider(localPath),
       );
       late BuildContext imageContext;
       await tester.pumpWidget(
@@ -492,6 +490,71 @@ void main() {
     expect(result.success, isFalse);
     expect(decodeCalls, 0);
     expect(cacheService.ensureRequests, isEmpty);
+  });
+
+  test('high-priority disk request uses fast-lane burst and jumps ahead of queued normal prefetches', () async {
+    final completers = <String, Completer<CachedImageResult>>{};
+    final started = <String>[];
+    final cache = _PerKeyBlockingImageCacheService(
+      completers: completers,
+      started: started,
+    );
+    final service = DefaultForumImagePrecacheService(
+      imageCacheService: cache,
+      imageRequestResolver: const DefaultForumImageRequestResolver(),
+      maxConcurrentDiskTasks: 2,
+      highPriorityDiskBurst: 1,
+    );
+    ForumImageLoadSpec spec(String name) => ForumImageLoadSpec(
+      kind: ForumImageKind.threadInline,
+      url: Uri.parse('https://bbs.yamibo.com/$name.jpg'),
+      ownerId: '573279',
+    );
+
+    final n1 = service.ensureDiskCachedPrioritized(
+      spec('n1'),
+      scope: ForumImageWorkToken(),
+    );
+    final n2 = service.ensureDiskCachedPrioritized(
+      spec('n2'),
+      scope: ForumImageWorkToken(),
+    );
+    final n3 = service.ensureDiskCachedPrioritized(
+      spec('n3'),
+      scope: ForumImageWorkToken(),
+    );
+    expect(started, hasLength(2));
+
+    // High-priority request launches immediately via the burst slot while n1/n2 are busy.
+    final h1 = service.ensureDiskCachedPrioritized(
+      spec('h1'),
+      scope: ForumImageWorkToken(),
+      priority: ForumImagePrecachePriority.high,
+    );
+    expect(started, hasLength(3));
+    expect(started.last, contains('h1.jpg'));
+
+    // Promote already-queued n3 to high priority; once h1 completes, n3 starts before normal queue.
+    final n3Promoted = service.ensureDiskCachedPrioritized(
+      spec('n3'),
+      scope: ForumImageWorkToken(),
+      priority: ForumImagePrecachePriority.high,
+    );
+    completers[started[2]]!.complete(
+      const CachedImageResult(success: true, localPath: 'h1'),
+    );
+    await h1;
+    expect(started, hasLength(4));
+    expect(started.last, contains('n3.jpg'));
+
+    for (final completer in completers.values) {
+      if (!completer.isCompleted) {
+        completer.complete(
+          const CachedImageResult(success: true, localPath: 'ok'),
+        );
+      }
+    }
+    await Future.wait([n1, n2, n3, n3Promoted]);
   });
 }
 
@@ -610,6 +673,25 @@ class _RetryableRecordingImageCacheService extends _RecordingImageCacheService
   @override
   void allowRetry(ImageCacheRequest request) {
     retryRequests.add(request);
+  }
+}
+
+class _PerKeyBlockingImageCacheService extends _RecordingImageCacheService {
+  _PerKeyBlockingImageCacheService({
+    required this.completers,
+    required this.started,
+  });
+
+  final Map<String, Completer<CachedImageResult>> completers;
+  final List<String> started;
+
+  @override
+  Future<CachedImageResult> ensureCached(ImageCacheRequest request) {
+    ensureRequests.add(request);
+    started.add(request.sourceUrl);
+    final completer = Completer<CachedImageResult>();
+    completers[request.sourceUrl] = completer;
+    return completer.future;
   }
 }
 
