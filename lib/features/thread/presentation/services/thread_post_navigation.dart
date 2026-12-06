@@ -107,6 +107,10 @@ class ThreadPostNavigation {
     _openProfile(uid);
   }
 
+  void openRatingAuthor(ThreadPostRating rating) {
+    _openProfile(rating.userId?.trim());
+  }
+
   void _openProfile(String? uid) {
     if (!mounted) return;
     if (uid == null || !RegExp(r'^[1-9]\d*$').hasMatch(uid)) {

@@ -20,6 +20,7 @@ class ThreadPostCardInteractionPolicy {
     required this.allowImageFallbackCopy,
     required this.allowPostActions,
     required this.allowCommentAuthorProfile,
+    this.allowRatingAuthorProfile = true,
     required this.showPoll,
     required this.showComments,
     required this.showRating,
@@ -33,6 +34,7 @@ class ThreadPostCardInteractionPolicy {
         allowImageFallbackCopy: true,
         allowPostActions: true,
         allowCommentAuthorProfile: true,
+        allowRatingAuthorProfile: true,
         showPoll: true,
         showComments: true,
         showRating: true,
@@ -46,6 +48,7 @@ class ThreadPostCardInteractionPolicy {
         allowImageFallbackCopy: false,
         allowPostActions: false,
         allowCommentAuthorProfile: false,
+        allowRatingAuthorProfile: false,
         showPoll: false,
         showComments: false,
         showRating: false,
@@ -57,6 +60,7 @@ class ThreadPostCardInteractionPolicy {
   final bool allowImageFallbackCopy;
   final bool allowPostActions;
   final bool allowCommentAuthorProfile;
+  final bool allowRatingAuthorProfile;
   final bool showPoll;
   final bool showComments;
   final bool showRating;

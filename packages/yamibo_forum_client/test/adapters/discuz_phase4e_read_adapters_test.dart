@@ -292,7 +292,50 @@ void main() {
     expect(query['ajaxtarget'], 'fwin_content_viewratings');
     expect(result.dataOrNull!.participantCount, 1);
     expect(result.dataOrNull!.ratings.single.userId, '10');
-    expect(result.dataOrNull!.totalScoreText, '积分 +2 点');
+    expect(result.dataOrNull!.totalScoreText, '积分 +2');
+  });
+
+  test('ratings normalize trailing unit and fallback sum without 点', () async {
+    final multiCredit = ForumClientAdapterFactory(
+      config: config,
+      network: _FixtureNetwork(
+        (_) => '''
+<root><![CDATA[
+<div class="f_c"><table class="list">
+<tr><td>积分</td><td>用户名</td><td>时间</td><td>理由</td></tr>
+<tr><td>积分 +5 点</td><td><a href="home.php?mod=space&uid=10">Alice</a></td><td>2026-01-01</td><td>Agree</td></tr>
+</table></div><div class="o pns">总计: &nbsp;积分 +5 点 &nbsp; 威望 -1点 &nbsp; 贡献 +2 &nbsp;</div>
+]]></root>
+''',
+      ),
+    ).createThreadPostRatings();
+    final multiResult = await multiCredit.load(
+      const ThreadPostRatingsQuery(tid: '100', pid: '200'),
+    );
+    expect(multiResult.dataOrNull!.totalScoreText, '积分 +5 威望 -1 贡献 +2');
+
+    final fallbackSum = ForumClientAdapterFactory(
+      config: config,
+      network: _FixtureNetwork(
+        (_) => '''
+<root><![CDATA[
+<div class="f_c"><table class="list">
+<tr><td>积分</td><td>用户名</td><td>时间</td><td>理由</td></tr>
+<tr><td>积分 +2 点</td><td><a href="home.php?mod=space&uid=10">Alice</a></td><td>2026-01-01</td><td>Agree</td></tr>
+<tr><td>积分 +3 点</td><td><a href="home.php?mod=space&uid=11">Bob</a></td><td>2026-01-01</td><td>Nice</td></tr>
+</table></div>
+]]></root>
+''',
+      ),
+    ).createThreadPostRatings();
+    final sumResult = await fallbackSum.load(
+      const ThreadPostRatingsQuery(tid: '100', pid: '200'),
+    );
+    expect(sumResult.dataOrNull!.totalScoreText, '积分 +5');
+    expect(sumResult.dataOrNull!.ratings.map((item) => item.userId), [
+      '10',
+      '11',
+    ]);
   });
 
   test(

@@ -183,6 +183,7 @@ class _ComicCommentCardState extends ConsumerState<ComicCommentCard> {
       }),
       onOpenAuthorProfile: actions?.navigation.openAuthor,
       onOpenCommentAuthorProfile: actions?.navigation.openCommentAuthor,
+      onOpenRatingAuthorProfile: actions?.navigation.openRatingAuthor,
       onOpenPostLink: actions?.navigation.openLink,
       onOpenPostImages: actions?.navigation.openImages,
       onCopyActionUrl: actions?.navigation.copyUrl,

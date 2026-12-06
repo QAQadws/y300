@@ -6435,6 +6435,211 @@ void main() {
       expect(webViewDriver.loadedUris, isEmpty);
     });
 
+    testWidgets(
+      'opens user profile from rating author name before and after expanding all ratings',
+      (tester) async {
+        final webViewDriver = _FakeForumWebViewDriver();
+        final ratingsRepository = _FakeThreadPostRatingsRepository(
+          results: const <ApiResult<ThreadPostRatingDetails>>[
+            ApiSuccess<ThreadPostRatingDetails>(
+              ThreadPostRatingDetails(
+                participantCount: 2,
+                totalScoreText: '积分 +5',
+                ratings: <ThreadPostRating>[
+                  ThreadPostRating(
+                    userName: '预览评分人',
+                    userId: '881',
+                    score: '+2',
+                    reason: '预览理由',
+                    dateline: '2026-7-24 09:00',
+                  ),
+                  ThreadPostRating(
+                    userName: '展开评分人',
+                    userId: '882',
+                    score: '+3',
+                    reason: '完整理由',
+                    dateline: '2026-7-24 10:00',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+        final repository = _FakeThreadRepository((tid, page) async {
+          return ApiSuccess(
+            ThreadDetailData(
+              tid: tid,
+              fid: '33',
+              subject: '测试主题',
+              author: 'alice',
+              replies: 0,
+              views: 1,
+              currentPage: 1,
+              perPage: 20,
+              posts: [
+                ThreadPost(
+                  pid: 'p1',
+                  author: 'alice',
+                  authorId: '1',
+                  message: '<p>正文</p>',
+                  number: 1,
+                  isFirst: true,
+                  dateline: 'today',
+                  ratingSummary: const ThreadPostRatingSummary(
+                    participantText: '参与人数 1',
+                    scoreText: '积分 +2',
+                    viewAllUrl: 'https://bbs.yamibo.com/forum.php?mod=misc&action=viewratings&tid=100&pid=p1',
+                    ratings: <ThreadPostRating>[
+                      ThreadPostRating(
+                        userName: '预览评分人',
+                        userId: '881',
+                        score: '+2',
+                        reason: '预览理由',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        });
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            repository,
+            postRatingsRepository: ratingsRepository,
+            forumWebViewDriverFactory: () => webViewDriver,
+            additionalOverrides: [
+              verifiedSessionOwnerProvider.overrideWithValue(null),
+              forumUserProfileRepositoryProvider.overrideWithValue(
+                ProfileRepositoryFixture(),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Before expanding: tapping the rater's name opens their profile
+        // without triggering full-ratings load.
+        await tester.tap(
+          find.byKey(const Key('thread-rating-author-name-881')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(UserProfilePage), findsOneWidget);
+        expect(
+          tester.widget<UserProfilePage>(find.byType(UserProfilePage)).uid,
+          '881',
+        );
+        expect(ratingsRepository.loadCount, 0);
+
+        Navigator.of(tester.element(find.byType(UserProfilePage))).pop();
+        await tester.pumpAndSettle();
+
+        // Before expanding: tapping a non-username area (reason text) still
+        // loads and expands all ratings.
+        await tester.tap(find.text('预览理由'));
+        await tester.pumpAndSettle();
+        expect(ratingsRepository.loadCount, 1);
+        expect(find.text('积分 +5'), findsOneWidget);
+        expect(find.text('展开评分人'), findsOneWidget);
+
+        // After expanding: tapping the newly loaded rater's name opens their
+        // profile.
+        await tester.tap(
+          find.byKey(const Key('thread-rating-author-name-882')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(UserProfilePage), findsOneWidget);
+        expect(
+          tester.widget<UserProfilePage>(find.byType(UserProfilePage)).uid,
+          '882',
+        );
+        expect(webViewDriver.bootstrapConfig, isNull);
+        expect(webViewDriver.loadedUris, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'rating row without uid stays non-clickable and falls through to expand',
+      (tester) async {
+        final ratingsRepository = _FakeThreadPostRatingsRepository(
+          results: const <ApiResult<ThreadPostRatingDetails>>[
+            ApiSuccess<ThreadPostRatingDetails>(
+              ThreadPostRatingDetails(
+                participantCount: 1,
+                totalScoreText: '积分 +2',
+                ratings: <ThreadPostRating>[
+                  ThreadPostRating(
+                    userName: '无编号用户',
+                    score: '+2',
+                    reason: '理由',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+        final repository = _FakeThreadRepository((tid, page) async {
+          return ApiSuccess(
+            ThreadDetailData(
+              tid: tid,
+              fid: '33',
+              subject: '测试主题',
+              author: 'alice',
+              replies: 0,
+              views: 1,
+              currentPage: 1,
+              perPage: 20,
+              posts: [
+                ThreadPost(
+                  pid: 'p1',
+                  author: 'alice',
+                  authorId: '1',
+                  message: '<p>正文</p>',
+                  number: 1,
+                  isFirst: true,
+                  dateline: 'today',
+                  ratingSummary: const ThreadPostRatingSummary(
+                    participantText: '参与人数 1',
+                    scoreText: '积分 +2',
+                    viewAllUrl: 'https://bbs.yamibo.com/forum.php?mod=misc&action=viewratings&tid=100&pid=p1',
+                    ratings: <ThreadPostRating>[
+                      ThreadPostRating(
+                        userName: '无编号用户',
+                        score: '+2',
+                        reason: '理由',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        });
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            repository,
+            postRatingsRepository: ratingsRepository,
+            additionalOverrides: [
+              verifiedSessionOwnerProvider.overrideWithValue(null),
+              forumUserProfileRepositoryProvider.overrideWithValue(
+                ProfileRepositoryFixture(),
+              ),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('thread-rating-author-name-无编号用户')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(UserProfilePage), findsNothing);
+        expect(ratingsRepository.loadCount, 1);
+      },
+    );
+
     testWidgets('opens user profile from comment author avatar', (
       tester,
     ) async {

@@ -58,12 +58,16 @@ void main() {
 
   test('read-only policy disables post interactions and footer sections', () {
     const policy = ThreadPostCardInteractionPolicy.readOnly();
+    const full = ThreadPostCardInteractionPolicy.full();
 
     expect(policy.allowAuthorProfile, isFalse);
+    expect(policy.allowCommentAuthorProfile, isFalse);
+    expect(policy.allowRatingAuthorProfile, isFalse);
     expect(policy.allowImageOpen, isFalse);
     expect(policy.allowPostActions, isFalse);
     expect(policy.showPoll, isFalse);
     expect(policy.showComments, isFalse);
     expect(policy.showRating, isFalse);
+    expect(full.allowRatingAuthorProfile, isTrue);
   });
 }

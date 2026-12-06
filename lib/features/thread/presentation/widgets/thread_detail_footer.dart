@@ -437,6 +437,7 @@ class ThreadPostRatingSection extends StatefulWidget {
     required this.viewState,
     required this.palette,
     this.onLoadAllRatings,
+    this.onOpenAuthorProfile,
     this.expanded,
     this.onExpansionChanged,
   });
@@ -445,6 +446,7 @@ class ThreadPostRatingSection extends StatefulWidget {
   final ThreadPostRatingsViewState viewState;
   final ThreadDetailNativePalette palette;
   final VoidCallback? onLoadAllRatings;
+  final ValueChanged<ThreadPostRating>? onOpenAuthorProfile;
   final bool? expanded;
   final ValueChanged<bool>? onExpansionChanged;
 
@@ -557,6 +559,7 @@ class _ThreadPostRatingSectionState extends State<ThreadPostRatingSection> {
                           ThreadPostRatingRow(
                             rating: rating,
                             palette: widget.palette,
+                            onOpenAuthorProfile: widget.onOpenAuthorProfile,
                           ),
                         ],
                         _buildLoadStatus(context),
@@ -670,15 +673,23 @@ class ThreadPostRatingRow extends StatelessWidget {
     super.key,
     required this.rating,
     required this.palette,
+    this.onOpenAuthorProfile,
   });
 
   final ThreadPostRating rating;
   final ThreadDetailNativePalette palette;
+  final ValueChanged<ThreadPostRating>? onOpenAuthorProfile;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final textTheme = Theme.of(context).textTheme;
+    // Only bind a tap target when a valid uid is present so rows without a
+    // profile target let taps pass through to expand all ratings.
+    final authorProfileTap =
+        onOpenAuthorProfile != null && _hasValidRatingUserId(rating)
+        ? () => onOpenAuthorProfile!(rating)
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -687,15 +698,30 @@ class ThreadPostRatingRow extends StatelessWidget {
           children: [
             Expanded(
               flex: 2,
-              child: Text(
-                rating.userName.isEmpty
-                    ? l10n.threadRatingUnknownUser
-                    : rating.userName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelSmall?.copyWith(
-                  color: palette.bodyText,
-                  fontWeight: FontWeight.w700,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _ThreadCommentAuthorTapTarget(
+                    onTap: authorProfileTap,
+                    borderRadius: BorderRadius.circular(4),
+                    child: Text(
+                      rating.userName.isEmpty
+                          ? l10n.threadRatingUnknownUser
+                          : rating.userName,
+                      key: Key(
+                        'thread-rating-author-name-${_ratingAuthorKey(rating)}',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.labelSmall?.copyWith(
+                        color: authorProfileTap == null
+                            ? palette.bodyText
+                            : palette.author,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -737,4 +763,18 @@ class ThreadPostRatingRow extends StatelessWidget {
       ],
     );
   }
+}
+
+bool _hasValidRatingUserId(ThreadPostRating rating) {
+  final userId = rating.userId?.trim();
+  return userId != null && RegExp(r'^[1-9]\d*$').hasMatch(userId);
+}
+
+String _ratingAuthorKey(ThreadPostRating rating) {
+  final userId = rating.userId?.trim();
+  if (userId != null && userId.isNotEmpty) {
+    return userId;
+  }
+  final userName = rating.userName.trim();
+  return userName.isNotEmpty ? userName : 'unknown';
 }

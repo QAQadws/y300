@@ -860,9 +860,11 @@ final class DiscuzThreadPostRatingsRepository
       );
     }
     if (ratings.isEmpty) throw const FormatException('ratings_items_missing');
-    final total = _clean(
-      document.querySelector('.o.pns')?.text ?? '',
-    ).replaceFirst(RegExp(r'^总计\s*[:：]?\s*'), '').trim();
+    final total = _normalizeTotalScore(
+      _clean(
+        document.querySelector('.o.pns')?.text ?? '',
+      ).replaceFirst(RegExp(r'^总计\s*[:：]?\s*'), '').trim(),
+    );
     return ThreadPostRatingsData(
       participantCount: ratings.length,
       totalScoreText: total.isEmpty ? _sumRatings(ratings) : total,
@@ -891,6 +893,15 @@ final class DiscuzThreadPostRatingsRepository
       .toList(growable: false);
   String _clean(String value) =>
       value.replaceAll('\u00a0', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Discuz rate_view.htm appends extcredits[id][unit] ("点") to total credits,
+  // while the inline thread rating header omits the unit. Strip standalone
+  // trailing "点"/"點" units after numbers so expanded headers match inline.
+  String _normalizeTotalScore(String value) => _clean(
+    value.replaceAllMapped(
+      RegExp(r'([+-]?\d+)\s*[点點](?=\s|$)'),
+      (match) => match.group(1)!,
+    ),
+  );
   String _sumRatings(List<ThreadPostRating> ratings) {
     final scores = ratings
         .map(
@@ -902,7 +913,7 @@ final class DiscuzThreadPostRatingsRepository
         .toList();
     if (scores.isEmpty) return '';
     final total = scores.fold<int>(0, (sum, value) => sum + value);
-    return '积分 ${total > 0 ? '+$total' : total} 点';
+    return '积分 ${total > 0 ? '+$total' : total}';
   }
 }
 

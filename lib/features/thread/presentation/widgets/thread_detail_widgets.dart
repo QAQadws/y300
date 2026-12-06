@@ -85,6 +85,7 @@ class ThreadDetailContent extends ConsumerStatefulWidget {
     required this.onLoadPageNumber,
     required this.onOpenAuthorProfile,
     required this.onOpenCommentAuthorProfile,
+    this.onOpenRatingAuthorProfile,
     required this.onCopyActionUrl,
     required this.onOpenPostLink,
     this.onOpenPostImages,
@@ -119,6 +120,7 @@ class ThreadDetailContent extends ConsumerStatefulWidget {
   final ValueChanged<int> onLoadPageNumber;
   final ValueChanged<ThreadPost> onOpenAuthorProfile;
   final ValueChanged<ThreadPostCommentEntry> onOpenCommentAuthorProfile;
+  final ValueChanged<ThreadPostRating>? onOpenRatingAuthorProfile;
   final void Function(String label, String url) onCopyActionUrl;
   final ValueChanged<String> onOpenPostLink;
   final void Function(ThreadPost post, ThreadImageOpenRequest request)?
@@ -958,6 +960,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
             onOpenPostActions: widget.onOpenPostActions,
             onOpenPollOptionActions: widget.onOpenPollOptionActions,
             onOpenCommentAuthorProfile: widget.onOpenCommentAuthorProfile,
+            onOpenRatingAuthorProfile: widget.onOpenRatingAuthorProfile,
             onTogglePollOption: widget.onTogglePollOption,
             onSubmitPollVote: widget.onSubmitPollVote,
             onLoadAllRatings: widget.onLoadAllRatings ?? _ignoreRatingLoad,
@@ -1063,6 +1066,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
             onOpenPollOptionActions: widget.onOpenPollOptionActions,
             onOpenPostLink: widget.onOpenPostLink,
             onOpenCommentAuthorProfile: widget.onOpenCommentAuthorProfile,
+            onOpenRatingAuthorProfile: widget.onOpenRatingAuthorProfile,
             onTogglePollOption: widget.onTogglePollOption,
             onSubmitPollVote: widget.onSubmitPollVote,
             onLoadAllRatings: widget.onLoadAllRatings ?? _ignoreRatingLoad,

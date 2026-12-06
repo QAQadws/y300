@@ -635,6 +635,60 @@ void main() {
       expect(renderer.imageCacheOwnerId, 'comic-comment-573279-p5');
     },
   );
+
+  testWidgets(
+    'ThreadPostCard routes rating author tap without expanding all ratings',
+    (tester) async {
+      ThreadPostRating? openedRating;
+      var loadAllCount = 0;
+      final post = ThreadPost(
+        pid: 'p9',
+        author: 'alice',
+        authorId: '1',
+        message: '<p>正文</p>',
+        number: 1,
+        isFirst: true,
+        dateline: 'today',
+        ratingSummary: const ThreadPostRatingSummary(
+          participantText: '参与人数 1',
+          scoreText: '积分 +2',
+          viewAllUrl: 'https://bbs.yamibo.com/forum.php?mod=misc&action=viewratings&tid=100&pid=p9',
+          ratings: <ThreadPostRating>[
+            ThreadPostRating(
+              userName: '评分用户',
+              userId: '901',
+              score: '+2',
+              reason: '好图',
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => ThreadPostCard(
+              post: post,
+              imageReferer: null,
+              palette: ThreadDetailNativePalette.resolve(Theme.of(context)),
+              onLoadAllRatings: (_) => loadAllCount += 1,
+              onOpenRatingAuthorProfile: (rating) => openedRating = rating,
+            ),
+          ),
+          imageCacheService: _NoopImageCacheService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('thread-rating-author-name-901')));
+      await tester.pump();
+      expect(openedRating?.userId, '901');
+      expect(loadAllCount, 0);
+
+      await tester.tap(find.text('好图'));
+      await tester.pump();
+      expect(loadAllCount, 1);
+    },
+  );
 }
 
 ComicCommentItemProjection _filteredFirstPost(ThreadPost post) =>
