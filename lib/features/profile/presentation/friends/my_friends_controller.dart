@@ -56,10 +56,9 @@ final class MyFriendsPageState {
   int get currentPage => data?.page ?? query.page;
   int? get lastPage => data?.totalPages;
   bool get canLoadPrevious => data != null && currentPage > 1 && !isLoading;
-  bool get canLoadNext =>
-      data?.hasNext == true &&
-      !isLoading &&
-      (lastPage == null || currentPage < lastPage!);
+  bool get hasMore =>
+      data?.hasNext == true && (lastPage == null || currentPage < lastPage!);
+  bool get canLoadNext => !isLoading && hasMore;
 }
 
 /// Retained pages belong to one route and verified session revision. Reading

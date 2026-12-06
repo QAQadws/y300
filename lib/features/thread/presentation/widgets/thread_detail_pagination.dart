@@ -27,13 +27,6 @@ class ThreadLoadMoreSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (isLoadingMore) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
     return NativePaginationBar(
       padding: const EdgeInsets.fromLTRB(0, 8, 0, 12),
       spacing: 6,

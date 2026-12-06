@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widget_previews.dart';
@@ -454,7 +455,10 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
     }
     if (previousState != null &&
         nextState.currentPage == previousState.currentPage &&
-        nextState.query == previousState.query) {
+        mapEquals(
+          nextState.query.toRequestParameters(),
+          previousState.query.toRequestParameters(),
+        )) {
       return;
     }
     await _scrollToFilterStart(generation);

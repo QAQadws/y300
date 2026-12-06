@@ -78,34 +78,24 @@ class NativePaginationBar extends StatelessWidget {
               lastPage: lastPage,
               hasMore: hasMore,
               enabled: !isLoading,
+              isLoading: isLoading && loadingNextChild == null,
               label: currentLabel,
               style: buttonStyle,
               onSelected: onSelectPage,
             ),
-            if (isLoading && loadingNextChild == null)
-              const SizedBox(
-                width: 72,
-                height: 34,
-                child: Center(
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                ),
-              )
-            else
-              SizedBox(
-                key: nextButtonKey,
-                height: 34,
-                child: TextButton(
-                  onPressed: !isLoading && (canLoadNext ?? hasMore)
-                      ? onLoadNext
-                      : null,
-                  style: buttonStyle,
-                  child: isLoading ? loadingNextChild! : Text(nextLabel),
-                ),
+            SizedBox(
+              key: nextButtonKey,
+              height: 34,
+              child: TextButton(
+                onPressed: !isLoading && (canLoadNext ?? hasMore)
+                    ? onLoadNext
+                    : null,
+                style: buttonStyle,
+                child: isLoading && loadingNextChild != null
+                    ? loadingNextChild!
+                    : Text(nextLabel),
               ),
+            ),
           ],
         ),
       ),

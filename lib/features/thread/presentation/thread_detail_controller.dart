@@ -163,7 +163,13 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
       return;
     }
 
-    state = AsyncData(current.copyWith(isLoadingMore: true, clearError: true));
+    state = AsyncData(
+      current.copyWith(
+        isLoadingMore: true,
+        clearError: true,
+        clearLoadFailure: true,
+      ),
+    );
     final generation = ++_pageLoadGeneration;
     final result = await _readRepository().getThreadDetail(
       tid: _args.tid,
@@ -242,6 +248,7 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
               ThreadDetailCapability.favoriteEntry,
             ),
             clearError: true,
+            clearLoadFailure: true,
           ),
         );
       },
@@ -1111,7 +1118,13 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
       return;
     }
     final nextQuery = queryParameters ?? current.queryParameters;
-    state = AsyncData(current.copyWith(isLoadingMore: true, clearError: true));
+    state = AsyncData(
+      current.copyWith(
+        isLoadingMore: true,
+        clearError: true,
+        clearLoadFailure: true,
+      ),
+    );
     final generation = _pageLoadGeneration + 1;
     final next = await _loadPage(
       page: page,

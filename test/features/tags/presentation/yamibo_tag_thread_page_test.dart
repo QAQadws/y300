@@ -294,6 +294,40 @@ void main() {
     expect(find.byKey(const Key('yamibo-tag-thread-572514')), findsOneWidget);
     expect(find.byKey(const Key('yamibo-tag-thread-572515')), findsNothing);
   });
+
+  testWidgets(
+    'thrown repository error during page navigation clears loading state and shows feedback',
+    (tester) async {
+      final repository = _FakeForumTagDirectoryRepository()..throwOnPage = 2;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forumTagDirectoryRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: const LocalizedTestApp(
+            home: YamiboTagThreadPage(tagId: '21920'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('yamibo-tag-next-page-button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('yamibo-tag-page-load-failed')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('tag_read_failed'), findsNothing);
+      final nextButton = tester.widget<TextButton>(
+        find.descendant(
+          of: find.byKey(const Key('yamibo-tag-next-page-button')),
+          matching: find.byType(TextButton),
+        ),
+      );
+      expect(nextButton.onPressed, isNotNull);
+    },
+  );
 }
 
 String? _metricSemanticsLabel(WidgetTester tester, String keyValue) {
@@ -325,6 +359,7 @@ class _FakeForumTagDirectoryRepository implements ForumTagDirectoryRepository {
   final List<int> requestedPages = <int>[];
   bool failRefresh = false;
   int? failPage;
+  int? throwOnPage;
 
   @override
   ForumTagDirectorySourceCapabilities get capabilities =>
@@ -341,6 +376,9 @@ class _FakeForumTagDirectoryRepository implements ForumTagDirectoryRepository {
     requestedPages.add(query.page);
     if (query.page == 2 && pageTwoGate != null) {
       await pageTwoGate!.future;
+    }
+    if (throwOnPage == query.page) {
+      throw StateError('boom');
     }
     if ((failRefresh && cachePolicy == CacheLoadPolicy.networkFirst) ||
         failPage == query.page) {

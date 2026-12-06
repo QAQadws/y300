@@ -473,7 +473,7 @@ class _FriendsFeedState extends State<_FriendsFeed> {
                                 NativePaginationBar(
                                   currentPage: state.currentPage,
                                   lastPage: state.lastPage,
-                                  hasMore: state.canLoadNext,
+                                  hasMore: state.hasMore,
                                   canLoadPrevious: state.canLoadPrevious,
                                   isLoading:
                                       state.isLoading || state.isRemoving,
@@ -495,7 +495,9 @@ class _FriendsFeedState extends State<_FriendsFeed> {
                                   currentLabel: l10n.commonPage(
                                     state.currentPage,
                                   ),
-                                  nextLabel: l10n.commonNextPage,
+                                  nextLabel: state.hasMore
+                                      ? l10n.commonNextPage
+                                      : l10n.commonNoMore,
                                   previousButtonKey: const Key(
                                     'my-friends-page-previous',
                                   ),

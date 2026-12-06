@@ -39,6 +39,7 @@ class YamiboTagThreadPageState {
     this.data,
     this.capabilities,
     this.metadata,
+    this.failure,
     this.errorMessage,
     this.isPageLoadError = false,
     this.pageErrorRevision = 0,
@@ -51,6 +52,11 @@ class YamiboTagThreadPageState {
   final ForumTagDirectoryData? data;
   final ForumTagDirectoryReadCapabilities? capabilities;
   final DataReadMetadata? metadata;
+  final DataReadFailure<
+    ForumTagDirectoryData,
+    ForumTagDirectoryReadCapabilities
+  >?
+  failure;
   final String? errorMessage;
   final bool isPageLoadError;
   final int pageErrorRevision;
@@ -63,6 +69,8 @@ class YamiboTagThreadPageState {
     ForumTagDirectoryData? data,
     ForumTagDirectoryReadCapabilities? capabilities,
     DataReadMetadata? metadata,
+    DataReadFailure<ForumTagDirectoryData, ForumTagDirectoryReadCapabilities>?
+    failure,
     String? errorMessage,
     bool? isPageLoadError,
     int? pageErrorRevision,
@@ -76,6 +84,7 @@ class YamiboTagThreadPageState {
       data: data ?? this.data,
       capabilities: capabilities ?? this.capabilities,
       metadata: metadata ?? this.metadata,
+      failure: clearError ? null : (failure ?? this.failure),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       isPageLoadError: clearError
           ? false
@@ -153,7 +162,8 @@ class YamiboTagThreadPageController
     final pagination = current.data?.pagination;
     final currentPage = pagination?.currentPage ?? current.page;
     final lastPage = pagination?.totalPages;
-    if (current.isLoadingPage ||
+    if (current.data == null ||
+        current.isLoadingPage ||
         page < 1 ||
         page == pagination?.currentPage ||
         (lastPage != null && page > lastPage) ||
@@ -181,9 +191,19 @@ class YamiboTagThreadPageController
     required CacheLoadPolicy cachePolicy,
     required bool isPageLoad,
   }) async {
-    final result = await ref
-        .read(forumTagDirectoryRepositoryProvider)
-        .load(query, cachePolicy: cachePolicy);
+    DataReadResult<ForumTagDirectoryData, ForumTagDirectoryReadCapabilities>
+    result;
+    try {
+      result = await ref
+          .read(forumTagDirectoryRepositoryProvider)
+          .load(query, cachePolicy: cachePolicy);
+    } on Object {
+      result = const DataReadFailure(
+        kind: DataReadFailureKind.unknown,
+        code: 'tag_read_failed',
+        diagnosticMessage: 'tag_read_failed',
+      );
+    }
     if (result case DataReadSuccess<
       ForumTagDirectoryData,
       ForumTagDirectoryReadCapabilities
@@ -210,6 +230,7 @@ class YamiboTagThreadPageController
       return YamiboTagThreadPageState.initial(_args).copyWith(
         page: query.page,
         isLoadingPage: false,
+        failure: failure,
         errorMessage: failure.diagnosticMessage,
         isPageLoadError: false,
       );
@@ -218,6 +239,7 @@ class YamiboTagThreadPageController
     final isRetainedPageError = isPageLoad && previous?.data != null;
     return base.copyWith(
       isLoadingPage: false,
+      failure: failure,
       errorMessage: failure.diagnosticMessage,
       isPageLoadError: isRetainedPageError,
       pageErrorRevision: isRetainedPageError

@@ -2260,15 +2260,19 @@ void main() {
         expect(find.text('没有更多'), findsOneWidget);
         expect(find.text('下一页'), findsNothing);
 
+        final currentPageButton = tester.widget<TextButton>(
+          find.descendant(
+            of: find.byKey(const Key('thread-detail-current-page-button')),
+            matching: find.byType(TextButton),
+          ),
+        );
+        expect(currentPageButton.onPressed, isNull);
         await tester.tap(
           find.byKey(const Key('thread-detail-current-page-button')),
         );
         await tester.pumpAndSettle();
 
-        expect(
-          find.byKey(const Key('thread-detail-page-option-1')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('thread-detail-page-list')), findsNothing);
         expect(
           find.byKey(const Key('thread-detail-page-option-2')),
           findsNothing,
@@ -2424,9 +2428,13 @@ void main() {
       'page navigation transport failure retains posts, reply draft, and scroll position',
       (tester) async {
         final requestedPages = <int>[];
+        Completer<ApiResult<ThreadDetailData>>? retryGate;
         final repository = _FakeThreadRepository((String tid, int page) async {
           requestedPages.add(page);
           if (page == 2) {
+            if (retryGate != null) {
+              return retryGate.future;
+            }
             return const ApiFailure<ThreadDetailData>(
               ApiError(type: ApiErrorType.network, message: 'page 2 timeout'),
             );
@@ -2493,11 +2501,30 @@ void main() {
         expect(state.currentPage, 1);
         expect(state.posts, hasLength(12));
         expect(state.replyText, '未发送的草稿');
+        expect(state.loadFailure, isNotNull);
         expect(
           find.byKey(const Key('thread-detail-page-load-failed')),
           findsOneWidget,
         );
         expect(scrollable.position.pixels, closeTo(offsetBefore, 0.5));
+
+        retryGate = Completer<ApiResult<ThreadDetailData>>();
+        final retrying = container
+            .read(threadDetailControllerProvider(args).notifier)
+            .loadNextPage();
+        await tester.pump();
+        final loadingState = container
+            .read(threadDetailControllerProvider(args))
+            .value!;
+        expect(loadingState.isLoadingMore, isTrue);
+        expect(loadingState.loadFailure, isNull);
+        retryGate.complete(
+          const ApiFailure<ThreadDetailData>(
+            ApiError(type: ApiErrorType.network, message: 'page 2 timeout'),
+          ),
+        );
+        await retrying;
+        await tester.pumpAndSettle();
       },
     );
 

@@ -98,14 +98,18 @@ class _YamiboTagThreadPageState extends ConsumerState<YamiboTagThreadPage> {
         final nextState = next.value;
         if (nextState == null ||
             !nextState.isPageLoadError ||
-            nextState.errorMessage?.trim().isNotEmpty != true ||
+            (nextState.failure == null &&
+                nextState.errorMessage?.trim().isNotEmpty != true) ||
             nextState.pageErrorRevision == previous?.value?.pageErrorRevision) {
           return;
         }
         showTransientSnackBar(
           context,
           l10n.tagLoadFailed(
-            LocalizedErrorSummary.resolve(l10n, nextState.errorMessage),
+            LocalizedErrorSummary.resolve(
+              l10n,
+              nextState.failure ?? nextState.errorMessage,
+            ),
           ),
           snackBarKey: const Key('yamibo-tag-page-load-failed'),
         );
@@ -114,10 +118,14 @@ class _YamiboTagThreadPageState extends ConsumerState<YamiboTagThreadPage> {
     final state = asyncState.value ?? YamiboTagThreadPageState.initial(args);
     final palette = ForumDisplayThemePalette.resolve(Theme.of(context));
     final data = state.data;
-    final hasInlineError = state.errorMessage?.trim().isNotEmpty == true;
+    final hasInlineError =
+        state.failure != null || state.errorMessage?.trim().isNotEmpty == true;
     final inlineErrorMessage = hasInlineError
         ? l10n.tagLoadFailed(
-            LocalizedErrorSummary.resolve(l10n, state.errorMessage),
+            LocalizedErrorSummary.resolve(
+              l10n,
+              state.failure ?? state.errorMessage,
+            ),
           )
         : null;
 
@@ -148,7 +156,10 @@ class _YamiboTagThreadPageState extends ConsumerState<YamiboTagThreadPage> {
             : data == null
             ? _TagPageErrorView(
                 message: l10n.tagLoadFailed(
-                  LocalizedErrorSummary.resolve(l10n, state.errorMessage),
+                  LocalizedErrorSummary.resolve(
+                    l10n,
+                    state.failure ?? state.errorMessage,
+                  ),
                 ),
                 onRetry: controller.refresh,
                 palette: palette,
@@ -669,19 +680,20 @@ class _TagPager extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final currentPage = data.pagination.currentPage;
-    final lastPage = data.pagination.totalPages;
     final supportsDirection =
         capabilities?.supports(
           ForumTagDirectoryCapability.directionalPagination,
         ) ==
         true;
+    final supportsTotalPages =
+        capabilities?.supports(ForumTagDirectoryCapability.totalPageCount) ==
+        true;
+    final lastPage = supportsDirection && supportsTotalPages
+        ? data.pagination.totalPages
+        : null;
     final canLoadPrevious =
         supportsDirection && data.pagination.hasPrevious == true;
     final hasMore = supportsDirection && data.pagination.hasNext == true;
-    final hasPageChoices = lastPage != null && lastPage > 1;
-    if (!canLoadPrevious && !hasMore && !hasPageChoices && !isLoading) {
-      return const SizedBox(height: 8);
-    }
     return NativePaginationBar(
       key: const Key('yamibo-tag-pager'),
       padding: const EdgeInsets.only(top: 2),
@@ -695,7 +707,7 @@ class _TagPager extends StatelessWidget {
       onSelectPage: onSelectPage,
       previousLabel: l10n.commonPreviousPage,
       currentLabel: l10n.commonPage(currentPage),
-      nextLabel: l10n.commonNextPage,
+      nextLabel: hasMore ? l10n.commonNextPage : l10n.commonNoMore,
       previousButtonKey: const Key('yamibo-tag-previous-page-button'),
       currentPageButtonKey: const Key('yamibo-tag-current-page-button'),
       nextButtonKey: const Key('yamibo-tag-next-page-button'),

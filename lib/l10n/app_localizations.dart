@@ -7101,6 +7101,12 @@ abstract class AppLocalizations {
   /// **'下一页'**
   String get commonNextPage;
 
+  /// No description provided for @commonNoMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有更多'**
+  String get commonNoMore;
+
   /// No description provided for @commonPage.
   ///
   /// In zh, this message translates to:
@@ -7112,6 +7118,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'第 {page} / {total} 页'**
   String commonPageOf(int page, int total);
+
+  /// No description provided for @commonJumpToPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳转页码'**
+  String get commonJumpToPage;
+
+  /// No description provided for @commonJumpToPageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 1 - {total} 的页码'**
+  String commonJumpToPageHint(int total);
+
+  /// No description provided for @commonJumpToPageInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 1 到 {total} 之间的整数'**
+  String commonJumpToPageInvalid(int total);
 
   /// No description provided for @commonImageLoading.
   ///

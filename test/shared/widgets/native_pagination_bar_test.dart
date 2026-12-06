@@ -45,19 +45,40 @@ void main() {
     expect(find.text(l10n.forumDisplayNoMore), findsOneWidget);
   });
 
-  testWidgets('loading blocks navigation while preserving the current page', (
+  testWidgets('loading blocks navigation while preserving all three controls', (
     tester,
   ) async {
     await _pumpPagination(tester, isLoading: true);
 
     expect(_button(tester, _previousKey).onPressed, isNull);
     expect(_button(tester, _currentKey).onPressed, isNull);
-    expect(find.byKey(_nextKey), findsNothing);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(_button(tester, _nextKey).onPressed, isNull);
+    expect(
+      find.descendant(
+        of: find.byKey(_currentKey),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
     final l10n = AppLocalizations.of(
       tester.element(find.byType(NativePaginationBar)),
     );
     expect(find.text(l10n.commonPage(2)), findsOneWidget);
+  });
+
+  testWidgets('single-page pagination disables all controls', (tester) async {
+    await _pumpPagination(
+      tester,
+      currentPage: 1,
+      lastPage: 1,
+      canLoadPrevious: false,
+      hasMore: false,
+    );
+
+    expect(_button(tester, _previousKey).onPressed, isNull);
+    expect(_button(tester, _currentKey).onPressed, isNull);
+    expect(_button(tester, _nextKey).onPressed, isNull);
+    expect(find.byIcon(Icons.arrow_drop_down), findsNothing);
   });
 
   testWidgets('wraps controls on narrow screens with enlarged text', (
@@ -85,6 +106,8 @@ TextButton _button(WidgetTester tester, Key key) => tester.widget<TextButton>(
 
 Future<void> _pumpPagination(
   WidgetTester tester, {
+  int currentPage = 2,
+  int? lastPage = 4,
   bool canLoadPrevious = true,
   bool hasMore = true,
   bool isLoading = false,
@@ -100,15 +123,14 @@ Future<void> _pumpPagination(
         builder: (context) {
           final l10n = AppLocalizations.of(context);
           return MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: Center(
               child: SizedBox(
                 width: width,
                 child: NativePaginationBar(
-                  currentPage: 2,
-                  lastPage: 4,
+                  currentPage: currentPage,
+                  lastPage: lastPage,
                   hasMore: hasMore,
                   canLoadPrevious: canLoadPrevious,
                   isLoading: isLoading,
@@ -116,10 +138,8 @@ Future<void> _pumpPagination(
                   onLoadNext: onLoadNext ?? () {},
                   onSelectPage: onSelectPage ?? (_) {},
                   previousLabel: l10n.commonPreviousPage,
-                  currentLabel: l10n.commonPage(2),
-                  nextLabel: hasMore
-                      ? l10n.commonNextPage
-                      : l10n.forumDisplayNoMore,
+                  currentLabel: l10n.commonPage(currentPage),
+                  nextLabel: hasMore ? l10n.commonNextPage : l10n.commonNoMore,
                   previousButtonKey: _previousKey,
                   currentPageButtonKey: _currentKey,
                   nextButtonKey: _nextKey,

@@ -939,9 +939,7 @@ class _PaginationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final failedPage = state.failure != null ? state.requestedPage : null;
-    final nextLabel = state.hasMore
-        ? l10n.commonNextPage
-        : l10n.forumDisplayNoMore;
+    final nextLabel = state.hasMore ? l10n.commonNextPage : l10n.commonNoMore;
     final paginationBar = NativePaginationBar(
       key: const Key('profile-blog-pagination'),
       previousButtonKey: const Key('profile-blog-previous-page-button'),
