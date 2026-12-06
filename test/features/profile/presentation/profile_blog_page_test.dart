@@ -1019,17 +1019,68 @@ void main() {
     expect(find.text(l10n.commonPage(1)), findsOneWidget);
     expect(_paginationButton(tester, 'previous-page').onPressed, isNull);
     expect(_paginationButton(tester, 'next-page').onPressed, isNotNull);
+    expect(find.text(l10n.commonNextPage), findsOneWidget);
+    expect(
+      find.byKey(const Key('profile-blog-retry-page-button')),
+      findsOneWidget,
+    );
     expect(find.text(l10n.profileBlogRetryPage(2)), findsOneWidget);
 
     repository.failedPages.clear();
-    await tester.tap(find.byKey(const Key('profile-blog-next-page-button')));
+    await tester.tap(find.byKey(const Key('profile-blog-retry-page-button')));
     await tester.pumpAndSettle();
     expect(repository.queries.map((query) => query.page), [1, 2, 2]);
     expect(find.text('第二页日志'), findsOneWidget);
     expect(find.text(l10n.commonPage(2)), findsOneWidget);
     expect(find.text('一种体验'), findsNothing);
+    expect(
+      find.byKey(const Key('profile-blog-retry-page-button')),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'failed previous page keeps next-page semantics and retries via dedicated button',
+    (tester) async {
+      final repository = _FakeBlogDirectoryRepository();
+      await _pumpBlogPage(
+        tester,
+        directoryRepository: repository,
+        detailRepository: _FakeBlogDetailRepository(),
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ProfileBlogPage)),
+      );
+
+      await tester.tap(find.byKey(const Key('profile-blog-next-page-button')));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.commonPage(2)), findsOneWidget);
+
+      repository.failedPages.add(1);
+      await tester.tap(
+        find.byKey(const Key('profile-blog-previous-page-button')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.commonPage(2)), findsOneWidget);
+      expect(_paginationButton(tester, 'next-page').onPressed, isNull);
+      expect(find.text(l10n.forumDisplayNoMore), findsOneWidget);
+      expect(
+        find.byKey(const Key('profile-blog-retry-page-button')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.profileBlogRetryPage(1)), findsOneWidget);
+
+      repository.failedPages.clear();
+      await tester.tap(find.byKey(const Key('profile-blog-retry-page-button')));
+      await tester.pumpAndSettle();
+      expect(repository.queries.map((query) => query.page), [1, 2, 1, 1]);
+      expect(find.text(l10n.commonPage(1)), findsOneWidget);
+      expect(find.text('一种体验'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('previous and next pages smoothly return long lists to the top', (
     tester,
@@ -1253,7 +1304,9 @@ void main() {
       directoryRepository: _FakeBlogDirectoryRepository(),
       detailRepository: details,
     );
-    final l10n = AppLocalizations.of(tester.element(find.byType(ProfileBlogPage)));
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ProfileBlogPage)),
+    );
     await tester.tap(find.byKey(const Key('profile-blog-item-117558')));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileBlogDetailPage), findsOneWidget);

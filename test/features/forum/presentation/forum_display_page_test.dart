@@ -1035,6 +1035,64 @@ void main() {
       expect(callCount, 2);
     });
 
+    testWidgets(
+      'page navigation transport failure retains content, shows snackbar, and keeps scroll position',
+      (tester) async {
+        final requestedPages = <int>[];
+        final repository = _FakeForumDisplayRepository((_, page, query) async {
+          requestedPages.add(page);
+          if (page == 2) {
+            return const ApiFailure(
+              ApiError(type: ApiErrorType.network, message: 'network timeout'),
+            );
+          }
+          return ApiSuccess(
+            _displayData(
+              page: 1,
+              total: 2,
+              threads: List<ForumThreadSummary>.generate(
+                24,
+                (index) => ForumThreadSummary(
+                  tid: '${100 + index}',
+                  subject: '帖子$index',
+                  author: 'alice',
+                  replies: index,
+                  views: 10 + index,
+                  dateline: 'today',
+                ),
+              ),
+            ),
+          );
+        });
+
+        await tester.pumpWidget(_buildTestApp(repository));
+        await tester.pumpAndSettle();
+
+        final loadMore = find.byKey(
+          const Key('forum-display-load-more-button'),
+        );
+        final list = find.byType(CustomScrollView);
+        await tester.dragUntilVisible(loadMore, list, const Offset(0, -320));
+        await tester.pumpAndSettle();
+        final scrollable = tester.state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        );
+        final offsetBefore = scrollable.position.pixels;
+        expect(offsetBefore, greaterThan(0));
+
+        await tester.tap(loadMore);
+        await tester.pumpAndSettle();
+
+        expect(requestedPages, <int>[1, 2]);
+        expect(loadMore, findsOneWidget);
+        expect(
+          find.byKey(const Key('forum-display-page-load-failed')),
+          findsOneWidget,
+        );
+        expect(scrollable.position.pixels, closeTo(offsetBefore, 0.5));
+      },
+    );
+
     testWidgets('holding a thread opens it on release without copying', (
       tester,
     ) async {

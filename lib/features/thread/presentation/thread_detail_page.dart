@@ -4,7 +4,9 @@ import 'package:y300/features/thread/presentation/services/thread_post_actions.d
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:y300/features/thread/domain/services/thread_post_navigation_session.dart';
 import 'package:flutter/widget_previews.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +51,7 @@ import 'package:y300/features/thread/presentation/widgets/thread_detail_widgets.
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/app_popup_menu.dart';
+import 'package:y300/shared/widgets/transient_feedback.dart';
 import 'package:y300/features/thread/domain/contracts/thread_body_reading_observer.dart';
 import 'package:y300/features/thread/presentation/services/thread_body_reading_coordinator.dart';
 
@@ -107,6 +110,8 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
   int _readingVisibilityRevision = 0;
   int _readingCloseRevision = 0;
   int _readingOwnerRevision = 0;
+  int _pageReturnGeneration = 0;
+  bool _isReturningToPageTop = false;
 
   @override
   void initState() {
@@ -138,6 +143,9 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _cancelPageReturn();
+    }
     _syncReadingVisibility();
   }
 
@@ -288,6 +296,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
 
   @override
   void dispose() {
+    _pageReturnGeneration++;
     _readingCloseRevision++;
     _readingOwnerRevision++;
     WidgetsBinding.instance.removeObserver(this);
@@ -356,16 +365,32 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     ref.listen<AsyncValue<ThreadDetailPageState>>(
       threadDetailControllerProvider(args),
       (previous, next) {
-        final previousNotice = previous?.value?.threadFavoriteNotice;
-        final nextNotice = next.value?.threadFavoriteNotice;
-        if (nextNotice == null || nextNotice == previousNotice) {
-          return;
+        final previousState = previous?.value;
+        final nextState = next.value;
+        final previousNotice = previousState?.threadFavoriteNotice;
+        final nextNotice = nextState?.threadFavoriteNotice;
+        if (nextNotice != null && nextNotice != previousNotice) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(ThreadTextResolver.actionNotice(l10n, nextNotice)),
+            ),
+          );
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ThreadTextResolver.actionNotice(l10n, nextNotice)),
-          ),
-        );
+        final nextFailure = nextState?.loadFailure;
+        if (nextState != null &&
+            nextState.posts.isNotEmpty &&
+            nextFailure != null &&
+            !identical(nextFailure, previousState?.loadFailure)) {
+          showTransientSnackBar(
+            context,
+            ThreadTextResolver.loadFailure(
+              l10n,
+              nextFailure.code,
+              nextFailure.detail,
+            ),
+            snackBarKey: const Key('thread-detail-page-load-failed'),
+          );
+        }
       },
     );
     final palette = ThreadDetailNativePalette.resolve(Theme.of(context));
@@ -549,6 +574,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                             onLoadPreviousPage: () {
                               unawaited(
                                 _runPageActionAndScrollTop(
+                                  args,
                                   controller.loadPreviousPage,
                                 ),
                               );
@@ -556,6 +582,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                             onLoadNextPage: () {
                               unawaited(
                                 _runPageActionAndScrollTop(
+                                  args,
                                   controller.loadNextPage,
                                 ),
                               );
@@ -563,6 +590,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                             onLoadPageNumber: (page) {
                               unawaited(
                                 _runPageActionAndScrollTop(
+                                  args,
                                   () => controller.loadPage(page),
                                 ),
                               );
@@ -638,6 +666,9 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     }
     _bodyReadingCoordinator?.handleScroll(notification);
     if (notification case UserScrollNotification(:final direction)) {
+      if (direction != ScrollDirection.idle) {
+        _cancelPageReturn(stopAnimation: false);
+      }
       _quickScrollCoordinator.updateUserDirection(direction);
     }
     _quickScrollCoordinator.updateMetrics(notification.metrics);
@@ -737,11 +768,24 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
         .toString();
   }
 
+  void _cancelPageReturn({bool stopAnimation = true}) {
+    _pageReturnGeneration++;
+    final wasReturning = _isReturningToPageTop;
+    _isReturningToPageTop = false;
+    if (stopAnimation && wasReturning && _scrollController.hasClients) {
+      _scrollController.jumpTo(_scrollController.position.pixels);
+    }
+  }
+
   Future<void> _runPageActionAndScrollTop(
+    ThreadDetailArgs args,
     FutureOr<void> Function() action,
   ) async {
     final observer = widget.bodyReadingObserver;
     final ownerRevision = _readingOwnerRevision;
+    final previousState = ref.read(threadDetailControllerProvider(args)).value;
+    _cancelPageReturn();
+    final returnGeneration = _pageReturnGeneration;
     _quickScrollCoordinator.cancelNavigation();
     if (observer != null) {
       _readingSuspensions++;
@@ -751,14 +795,32 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
       await _flushReading(observer);
     }
     try {
-      if (!mounted || ownerRevision != _readingOwnerRevision) return;
-      await action();
       if (!mounted || ownerRevision != _readingOwnerRevision) {
+        return;
+      }
+      await action();
+      if (!mounted ||
+          ownerRevision != _readingOwnerRevision ||
+          returnGeneration != _pageReturnGeneration ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
+      final nextState = ref.read(threadDetailControllerProvider(args)).value;
+      if (nextState == null ||
+          nextState.loadFailure != null ||
+          nextState.errorMessage != null) {
+        return;
+      }
+      if (previousState != null &&
+          nextState.currentPage == previousState.currentPage &&
+          mapEquals(nextState.queryParameters, previousState.queryParameters)) {
         return;
       }
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted ||
           ownerRevision != _readingOwnerRevision ||
+          returnGeneration != _pageReturnGeneration ||
+          ModalRoute.isCurrentOf(context) == false ||
           !_scrollController.hasClients) {
         return;
       }
@@ -767,11 +829,22 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
       if ((position.pixels - targetOffset).abs() < 1) {
         return;
       }
-      await _scrollController.animateTo(
-        targetOffset,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-      );
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scrollController.jumpTo(targetOffset);
+        return;
+      }
+      _isReturningToPageTop = true;
+      try {
+        await _scrollController.animateTo(
+          targetOffset,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        );
+      } finally {
+        if (returnGeneration == _pageReturnGeneration) {
+          _isReturningToPageTop = false;
+        }
+      }
     } finally {
       if (observer != null && ownerRevision == _readingOwnerRevision) {
         _readingSuspensions--;

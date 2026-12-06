@@ -30,6 +30,7 @@ import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/app_popup_menu.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/shared/widgets/scroll_to_top.dart';
+import 'package:y300/shared/widgets/transient_feedback.dart';
 
 class ForumDisplayPage extends ConsumerStatefulWidget {
   const ForumDisplayPage({
@@ -58,9 +59,20 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
   final GlobalKey _headImageKey = GlobalKey();
   double? _lastKnownHeadImageExtent;
   bool _isFavoriteMutationLoading = false;
+  int _filterReturnGeneration = 0;
+  bool _isReturningToFilter = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _cancelFilterReturn();
+    }
+  }
 
   @override
   void dispose() {
+    _filterReturnGeneration++;
     _scrollController.dispose();
     super.dispose();
   }
@@ -75,6 +87,27 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
     );
     final asyncState = ref.watch(forumDisplayControllerProvider(args));
     final controller = ref.read(forumDisplayControllerProvider(args).notifier);
+    ref.listen<AsyncValue<ForumDisplayPageState>>(
+      forumDisplayControllerProvider(args),
+      (previous, next) {
+        final nextState = next.value;
+        final nextFailure = nextState?.failure;
+        if (nextState == null ||
+            nextFailure == null ||
+            identical(nextFailure, previous?.value?.failure)) {
+          return;
+        }
+        // Full-screen error view already renders when no board content remains.
+        if (nextState.threads.isEmpty && nextState.capabilities == null) {
+          return;
+        }
+        showTransientSnackBar(
+          context,
+          ForumTextResolver.displayFailure(l10n, nextFailure),
+          snackBarKey: const Key('forum-display-page-load-failed'),
+        );
+      },
+    );
     final state =
         asyncState.value ??
         ForumDisplayPageState.initial(fid: widget.fid, title: widget.title);
@@ -174,7 +207,8 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
         child: (asyncState.isLoading && state.threads.isEmpty)
             ? const ForumDisplayInitialLoading()
             : (state.failure != null || state.errorMessage != null) &&
-                  state.threads.isEmpty
+                  state.threads.isEmpty &&
+                  state.capabilities == null
             ? ForumDisplayErrorView(
                 failure: state.failure,
                 legacyDetail: state.errorMessage,
@@ -182,27 +216,38 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
               )
             : ForumPullToRefresh(
                 onRefresh: () => controller.refresh(forceNetwork: true),
-                child: ForumDisplayContent(
-                  projection: projection,
-                  scrollController: _scrollController,
-                  filterAnchorKey: _filterAnchorKey,
-                  headImageKey: _headImageKey,
-                  onLoadMore: () => _runAndReturnToFilter(controller.loadMore),
-                  onLoadPrevious: () =>
-                      _runAndReturnToFilter(controller.loadPreviousPage),
-                  onSelectPage: (page) => _runAndReturnToFilter(
-                    () => controller.loadPageNumber(page),
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _handleScrollNotification,
+                  child: ForumDisplayContent(
+                    projection: projection,
+                    scrollController: _scrollController,
+                    filterAnchorKey: _filterAnchorKey,
+                    headImageKey: _headImageKey,
+                    onLoadMore: () =>
+                        _runAndReturnToFilter(args, controller.loadMore),
+                    onLoadPrevious: () => _runAndReturnToFilter(
+                      args,
+                      controller.loadPreviousPage,
+                    ),
+                    onSelectPage: (page) => _runAndReturnToFilter(
+                      args,
+                      () => controller.loadPageNumber(page),
+                    ),
+                    onOpenFilter: (item) => _runAndReturnToFilter(
+                      args,
+                      () => controller.openFilter(item),
+                    ),
+                    onOpenThreadTag: (thread) => _runAndReturnToFilter(
+                      args,
+                      () => controller.openThreadTag(thread),
+                    ),
+                    onOpenThread: (thread) =>
+                        _openThread(context, state, thread),
+                    onOpenTopEntry: (entry) =>
+                        _openTopEntry(context, state, entry),
+                    onOpenSubForum: (subForum) =>
+                        _openSubForum(context, subForum),
                   ),
-                  onOpenFilter: (item) =>
-                      _runAndReturnToFilter(() => controller.openFilter(item)),
-                  onOpenThreadTag: (thread) => _runAndReturnToFilter(
-                    () => controller.openThreadTag(thread),
-                  ),
-                  onOpenThread: (thread) => _openThread(context, state, thread),
-                  onOpenTopEntry: (entry) =>
-                      _openTopEntry(context, state, entry),
-                  onOpenSubForum: (subForum) =>
-                      _openSubForum(context, subForum),
                 ),
               ),
       ),
@@ -370,17 +415,60 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
     return ForumDisplayContentProjection.raw(source, mode: mode);
   }
 
-  Future<void> _runAndReturnToFilter(FutureOr<void> Function() action) async {
-    await action();
-    await _scrollToFilterStart();
+  bool _handleScrollNotification(ScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification is UserScrollNotification &&
+        notification.direction != ScrollDirection.idle) {
+      _cancelFilterReturn(stopAnimation: false);
+    }
+    return false;
   }
 
-  Future<void> _scrollToFilterStart() async {
-    if (!mounted) {
+  void _cancelFilterReturn({bool stopAnimation = true}) {
+    _filterReturnGeneration++;
+    final wasReturning = _isReturningToFilter;
+    _isReturningToFilter = false;
+    if (stopAnimation && wasReturning && _scrollController.hasClients) {
+      _scrollController.jumpTo(_scrollController.position.pixels);
+    }
+  }
+
+  Future<void> _runAndReturnToFilter(
+    ForumDisplayArgs args,
+    FutureOr<void> Function() action,
+  ) async {
+    final previousState = ref.read(forumDisplayControllerProvider(args)).value;
+    _cancelFilterReturn();
+    final generation = _filterReturnGeneration;
+    await action();
+    if (!mounted ||
+        generation != _filterReturnGeneration ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    final nextState = ref.read(forumDisplayControllerProvider(args)).value;
+    if (nextState == null ||
+        nextState.failure != null ||
+        nextState.errorMessage != null) {
+      return;
+    }
+    if (previousState != null &&
+        nextState.currentPage == previousState.currentPage &&
+        nextState.query == previousState.query) {
+      return;
+    }
+    await _scrollToFilterStart(generation);
+  }
+
+  Future<void> _scrollToFilterStart(int generation) async {
+    if (!mounted || generation != _filterReturnGeneration) {
       return;
     }
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !_scrollController.hasClients) {
+    if (!mounted ||
+        generation != _filterReturnGeneration ||
+        ModalRoute.isCurrentOf(context) == false ||
+        !_scrollController.hasClients) {
       return;
     }
 
@@ -392,11 +480,22 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
     if ((position.pixels - clampedTarget).abs() < 0.5) {
       return;
     }
-    await _scrollController.animateTo(
-      clampedTarget,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-    );
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scrollController.jumpTo(clampedTarget);
+      return;
+    }
+    _isReturningToFilter = true;
+    try {
+      await _scrollController.animateTo(
+        clampedTarget,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    } finally {
+      if (generation == _filterReturnGeneration) {
+        _isReturningToFilter = false;
+      }
+    }
   }
 
   double _filterStartScrollOffset(ScrollPosition position) {

@@ -461,7 +461,12 @@ class _FriendsFeedState extends State<_FriendsFeed> {
                                     failure: state.failure,
                                     onRetry: () {
                                       if (_current(context)) {
-                                        unawaited(controller.refresh());
+                                        final failedPage = state.failedPage;
+                                        if (failedPage != null) {
+                                          unawaited(_loadPage(failedPage));
+                                        } else {
+                                          unawaited(controller.refresh());
+                                        }
                                       }
                                     },
                                   ),

@@ -115,6 +115,12 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
       return;
     }
     final current = state.value;
+    if (current != null &&
+        (current.isLoadingMore ||
+            page == current.currentPage ||
+            (current.lastPage != null && page > current.lastPage!))) {
+      return;
+    }
     final query = (current?.query ?? ForumDisplayQuery.initial(fid: _args.fid))
         .copyWithPage(page);
     await _replaceWithQuery(query, current: current);
@@ -156,7 +162,12 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
       );
     }
     final next = await AsyncValue.guard(
-      () => _loadQuery(query, scope: scope, repository: repository),
+      () => _loadQuery(
+        query,
+        scope: scope,
+        repository: repository,
+        previous: current,
+      ),
     );
     if (_isCurrent(scope, generation)) state = next;
   }
@@ -165,6 +176,7 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
     ForumDisplayQuery query, {
     required Y300ForumSourceScope scope,
     required ForumDisplayRepository repository,
+    ForumDisplayPageState? previous,
     CacheLoadPolicy cachePolicy = CacheLoadPolicy.cacheFirst,
   }) async {
     _ensureCurrent(scope);
@@ -230,12 +242,27 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
     }
 
     final failure =
-        (result
-                as DataReadFailure<
-                  ForumDisplayData,
-                  ForumDisplayReadCapabilities
-                >)
-            .diagnosticMessage;
+        result
+            as DataReadFailure<ForumDisplayData, ForumDisplayReadCapabilities>;
+    final detail = failure.diagnosticMessage;
+    // Transport/server failures on page or filter transitions keep the loaded
+    // page visible; auth/business denials clear stale content.
+    final retainPrevious =
+        previous != null &&
+        (previous.threads.isNotEmpty || previous.capabilities != null) &&
+        failure.kind != DataReadFailureKind.unauthorized &&
+        failure.kind != DataReadFailureKind.business;
+    if (retainPrevious) {
+      return previous.copyWith(
+        isLoadingInitial: false,
+        isLoadingMore: false,
+        failure: ForumDisplayFailure(
+          code: ForumDisplayFailureCode.loadFailed,
+          detail: detail,
+        ),
+        errorMessage: detail,
+      );
+    }
     return ForumDisplayPageState(
       fid: query.fid,
       title: _args.title,
@@ -247,9 +274,9 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
       query: query,
       failure: ForumDisplayFailure(
         code: ForumDisplayFailureCode.loadFailed,
-        detail: failure,
+        detail: detail,
       ),
-      errorMessage: failure,
+      errorMessage: detail,
     );
   }
 

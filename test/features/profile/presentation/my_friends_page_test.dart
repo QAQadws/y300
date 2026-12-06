@@ -475,6 +475,33 @@ void main() {
       find.byType(NativePaginationBar),
     );
     expect(bar.currentPage, 1);
+
+    final retry = find.byKey(const Key('my-friends-retry'));
+    await tester.scrollUntilVisible(
+      retry,
+      200,
+      scrollable: _scopeScrollable(scope),
+    );
+    await tester.pumpAndSettle();
+    expect(retry, findsOneWidget);
+    await tester.tap(retry);
+    await tester.pump();
+    expect(repository.requests.last.query.page, 2);
+    repository.succeed(2, items: _longFriendFeedItems(400));
+    await tester.pumpAndSettle();
+
+    expect(_scopePosition(tester, scope).pixels, closeTo(0, 0.5));
+    expect(find.byKey(const Key('my-friends-user-400')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byType(NativePaginationBar),
+      400,
+      scrollable: _scopeScrollable(scope),
+    );
+    await tester.pumpAndSettle();
+    final updatedBar = tester.widget<NativePaginationBar>(
+      find.byType(NativePaginationBar),
+    );
+    expect(updatedBar.currentPage, 2);
     expect(tester.takeException(), isNull);
   });
 

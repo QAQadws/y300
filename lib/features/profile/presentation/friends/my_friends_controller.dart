@@ -36,6 +36,7 @@ final class MyFriendsPageState {
     required this.query,
     this.data,
     this.failure,
+    this.failedPage,
     this.isLoading = false,
     this.removingUserId,
     this.unverifiedRemovalUserIds = const {},
@@ -45,6 +46,8 @@ final class MyFriendsPageState {
   final ForumFriendFeedPage? data;
   final DataReadFailure<ForumFriendFeedPage, ForumFriendFeedReadCapabilities>?
   failure;
+  // A failed page transition keeps its requested page so retry targets it.
+  final int? failedPage;
   final bool isLoading;
   final String? removingUserId;
   final Set<String> unverifiedRemovalUserIds;
@@ -109,6 +112,7 @@ final class MyFriendsController extends ValueNotifier<MyFriendsPageState> {
           ForumFriendFeedQuery(accountUserId: owner?.uid ?? '', scope: scope),
       data: state?.data,
       failure: state?.failure,
+      failedPage: state?.failedPage,
       isLoading: scope == value.query.scope && value.isLoading,
     );
   }
@@ -145,6 +149,14 @@ final class MyFriendsController extends ValueNotifier<MyFriendsPageState> {
     return _load(value.query);
   }
 
+  Future<void> retry() {
+    final failedPage = value.failedPage;
+    if (failedPage != null) {
+      return loadPageNumber(failedPage);
+    }
+    return refresh();
+  }
+
   Future<void> loadPreviousPage() => loadPageNumber(value.currentPage - 1);
   Future<void> loadNextPage() => value.canLoadNext
       ? loadPageNumber(value.currentPage + 1)
@@ -155,7 +167,10 @@ final class MyFriendsController extends ValueNotifier<MyFriendsPageState> {
         value.isLoading ||
         page < 1 ||
         page == value.currentPage ||
-        (value.lastPage != null && page > value.lastPage!)) {
+        (value.lastPage != null && page > value.lastPage!) ||
+        (value.lastPage == null &&
+            value.data?.hasNext == false &&
+            page > value.currentPage)) {
       return _pending ?? Future.value();
     }
     return _load(_page(value.query, page));
@@ -210,10 +225,17 @@ final class MyFriendsController extends ValueNotifier<MyFriendsPageState> {
           DataReadFailureKind.business,
         }.contains(result.kind);
         if (!retain) _retained.clear();
+        final failedPage =
+            retain &&
+                previous.data != null &&
+                query.page != previous.currentPage
+            ? query.page
+            : null;
         value = _state(
           query: retain && previous.data != null ? previous.query : query,
           data: retain ? previous.data : null,
           failure: result,
+          failedPage: failedPage,
         );
     }
   }
@@ -354,11 +376,13 @@ final class MyFriendsController extends ValueNotifier<MyFriendsPageState> {
     ForumFriendFeedPage? data,
     DataReadFailure<ForumFriendFeedPage, ForumFriendFeedReadCapabilities>?
     failure,
+    int? failedPage,
     bool isLoading = false,
   }) => MyFriendsPageState(
     query: query,
     data: data,
     failure: failure,
+    failedPage: failedPage,
     isLoading: isLoading,
     removingUserId: _removingUserId,
     unverifiedRemovalUserIds: Set.unmodifiable(_unverified),
@@ -370,6 +394,7 @@ final class MyFriendsController extends ValueNotifier<MyFriendsPageState> {
     query: _page(state.query, state.currentPage),
     data: state.data,
     failure: state.failure,
+    failedPage: state.failedPage,
   );
 
   void _cancelRead() {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:y300/features/forum/presentation/widgets/forum_display_theme.dart';
@@ -7,12 +9,15 @@ import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/services/localized_error_summary.dart';
 import 'package:y300/shared/widgets/delayed_loading_status.dart';
+import 'package:y300/shared/widgets/feed_pagination_scroll_controller.dart';
 import 'package:y300/shared/widgets/forum_native_surface.dart';
+import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/shared/widgets/native_pagination_bar.dart';
 import 'package:y300/shared/widgets/network_content_reveal.dart';
 import 'package:y300/shared/widgets/scroll_to_top.dart';
+import 'package:y300/shared/widgets/transient_feedback.dart';
 
-class YamiboTagThreadPage extends ConsumerWidget {
+class YamiboTagThreadPage extends ConsumerStatefulWidget {
   const YamiboTagThreadPage({
     super.key,
     required this.tagId,
@@ -25,20 +30,96 @@ class YamiboTagThreadPage extends ConsumerWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final args = YamiboTagThreadPageArgs(
-      tagId: tagId,
-      page: page,
-      title: title,
+  ConsumerState<YamiboTagThreadPage> createState() =>
+      _YamiboTagThreadPageState();
+}
+
+class _YamiboTagThreadPageState extends ConsumerState<YamiboTagThreadPage> {
+  final _scrollController = FeedPaginationScrollController();
+
+  YamiboTagThreadPageArgs get _args => YamiboTagThreadPageArgs(
+    tagId: widget.tagId,
+    page: widget.page,
+    title: widget.title,
+  );
+
+  @override
+  void didUpdateWidget(covariant YamiboTagThreadPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tagId != widget.tagId || oldWidget.page != widget.page) {
+      _scrollController.cancelReturn();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _scrollController.cancelReturn();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPage(YamiboTagThreadPageArgs args, int page) {
+    final controller = ref.read(
+      yamiboTagThreadPageControllerProvider(args).notifier,
     );
+    bool isCurrent() =>
+        mounted && _args == args && (ModalRoute.isCurrentOf(context) ?? true);
+    return _scrollController.changePage(
+      load: () => controller.loadPage(page),
+      currentPage: () => ref
+          .read(yamiboTagThreadPageControllerProvider(args))
+          .value
+          ?.data
+          ?.pagination
+          .currentPage,
+      isCurrent: isCurrent,
+      animate: () => !MediaQuery.disableAnimationsOf(context),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final args = _args;
     final asyncState = ref.watch(yamiboTagThreadPageControllerProvider(args));
     final controller = ref.read(
       yamiboTagThreadPageControllerProvider(args).notifier,
     );
+    final l10n = AppLocalizations.of(context);
+    ref.listen<AsyncValue<YamiboTagThreadPageState>>(
+      yamiboTagThreadPageControllerProvider(args),
+      (previous, next) {
+        final nextState = next.value;
+        if (nextState == null ||
+            !nextState.isPageLoadError ||
+            nextState.errorMessage?.trim().isNotEmpty != true ||
+            nextState.pageErrorRevision == previous?.value?.pageErrorRevision) {
+          return;
+        }
+        showTransientSnackBar(
+          context,
+          l10n.tagLoadFailed(
+            LocalizedErrorSummary.resolve(l10n, nextState.errorMessage),
+          ),
+          snackBarKey: const Key('yamibo-tag-page-load-failed'),
+        );
+      },
+    );
     final state = asyncState.value ?? YamiboTagThreadPageState.initial(args);
     final palette = ForumDisplayThemePalette.resolve(Theme.of(context));
     final data = state.data;
-    final l10n = AppLocalizations.of(context);
+    final hasInlineError = state.errorMessage?.trim().isNotEmpty == true;
+    final inlineErrorMessage = hasInlineError
+        ? l10n.tagLoadFailed(
+            LocalizedErrorSummary.resolve(l10n, state.errorMessage),
+          )
+        : null;
 
     return Scaffold(
       key: const Key('yamibo-tag-thread-page'),
@@ -57,7 +138,7 @@ class YamiboTagThreadPage extends ConsumerWidget {
         ),
       ),
       body: NetworkContentReveal(
-        identity: tagId,
+        identity: widget.tagId,
         isLoading: asyncState.isLoading && data == null,
         hasContent: data != null,
         child: asyncState.isLoading && data == null
@@ -72,41 +153,44 @@ class YamiboTagThreadPage extends ConsumerWidget {
                 onRetry: controller.refresh,
                 palette: palette,
               )
-            : RefreshIndicator(
+            : ForumPullToRefresh(
                 onRefresh: controller.refresh,
-                child: ListView(
-                  key: const Key('yamibo-tag-thread-list'),
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 18),
-                  children: [
-                    _TagHeaderCard(data: data, palette: palette),
-                    const SizedBox(height: 8),
-                    if (state.errorMessage?.trim().isNotEmpty == true)
-                      _InlineError(
-                        message: l10n.tagLoadFailed(
-                          LocalizedErrorSummary.resolve(
-                            l10n,
-                            state.errorMessage,
-                          ),
-                        ),
-                        palette: palette,
-                      ),
-                    if (data.topics.isEmpty)
-                      _EmptyTagThreadList(palette: palette)
-                    else
-                      for (final thread in data.topics)
-                        _TagThreadCard(
-                          thread: thread,
-                          capabilities: state.capabilities,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _scrollController.handleScrollNotification,
+                  child: ListView(
+                    key: const Key('yamibo-tag-thread-list'),
+                    controller: _scrollController,
+                    physics: ForumPullToRefresh.scrollPhysics,
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 18),
+                    children: [
+                      _TagHeaderCard(data: data, palette: palette),
+                      const SizedBox(height: 8),
+                      if (inlineErrorMessage != null && !state.isPageLoadError)
+                        _InlineError(
+                          key: const Key('yamibo-tag-refresh-inline-error'),
+                          message: inlineErrorMessage,
                           palette: palette,
-                          onTap: () => _openThread(context, thread),
                         ),
-                    _TagPager(
-                      data: data,
-                      capabilities: state.capabilities,
-                      isLoading: state.isLoadingPage,
-                      onSelectPage: controller.loadPage,
-                    ),
-                  ],
+                      if (data.topics.isEmpty)
+                        _EmptyTagThreadList(palette: palette)
+                      else
+                        for (final thread in data.topics)
+                          _TagThreadCard(
+                            thread: thread,
+                            capabilities: state.capabilities,
+                            palette: palette,
+                            onTap: () => _openThread(context, thread),
+                          ),
+                      _TagPager(
+                        data: data,
+                        capabilities: state.capabilities,
+                        isLoading: state.isLoadingPage,
+                        onSelectPage: (page) {
+                          unawaited(_loadPage(args, page));
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
       ),
@@ -621,7 +705,7 @@ class _TagPager extends StatelessWidget {
 }
 
 class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message, required this.palette});
+  const _InlineError({super.key, required this.message, required this.palette});
 
   final String message;
   final ForumDisplayThemePalette palette;

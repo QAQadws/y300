@@ -683,9 +683,11 @@ class _ProfileBlogListContentState extends State<_ProfileBlogListContent> {
                     state: state,
                     onLoadPreviousPage: () =>
                         unawaited(_loadPage(state.currentPage - 1)),
-                    onLoadNextPage: () => unawaited(
-                      _loadPage(failedPage ?? state.currentPage + 1),
-                    ),
+                    onLoadNextPage: () =>
+                        unawaited(_loadPage(state.currentPage + 1)),
+                    onRetryPage: failedPage == null
+                        ? null
+                        : () => unawaited(_loadPage(failedPage)),
                     onSelectPage: (page) async {
                       // The picker route must close before checking ownership.
                       await WidgetsBinding.instance.endOfFrame;
@@ -923,12 +925,14 @@ class _PaginationBar extends StatelessWidget {
     required this.state,
     required this.onLoadPreviousPage,
     required this.onLoadNextPage,
+    required this.onRetryPage,
     required this.onSelectPage,
   });
 
   final UserBlogDirectoryPageState state;
   final VoidCallback onLoadPreviousPage;
   final VoidCallback onLoadNextPage;
+  final VoidCallback? onRetryPage;
   final ValueChanged<int> onSelectPage;
 
   @override
@@ -938,7 +942,7 @@ class _PaginationBar extends StatelessWidget {
     final nextLabel = state.hasMore
         ? l10n.commonNextPage
         : l10n.forumDisplayNoMore;
-    return NativePaginationBar(
+    final paginationBar = NativePaginationBar(
       key: const Key('profile-blog-pagination'),
       previousButtonKey: const Key('profile-blog-previous-page-button'),
       currentPageButtonKey: const Key('profile-blog-current-page-button'),
@@ -947,7 +951,6 @@ class _PaginationBar extends StatelessWidget {
       currentPage: state.currentPage,
       lastPage: state.lastPage,
       hasMore: state.hasMore,
-      canLoadNext: state.hasMore || failedPage != null,
       canLoadPrevious: state.canLoadPrevious,
       isLoading: state.isLoading,
       loadingNextChild: state.requestedPage == null
@@ -961,10 +964,25 @@ class _PaginationBar extends StatelessWidget {
       onSelectPage: onSelectPage,
       previousLabel: l10n.commonPreviousPage,
       currentLabel: l10n.commonPage(state.currentPage),
-      nextLabel: failedPage == null
-          ? nextLabel
-          : l10n.profileBlogRetryPage(failedPage),
-      padding: const EdgeInsets.fromLTRB(0, 12, 0, 24),
+      nextLabel: nextLabel,
+      padding: EdgeInsets.fromLTRB(0, failedPage == null ? 12 : 4, 0, 24),
+    );
+    if (failedPage == null || state.isLoading || onRetryPage == null) {
+      return paginationBar;
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: TextButton(
+            key: const Key('profile-blog-retry-page-button'),
+            onPressed: onRetryPage,
+            child: Text(l10n.profileBlogRetryPage(failedPage)),
+          ),
+        ),
+        paginationBar,
+      ],
     );
   }
 }

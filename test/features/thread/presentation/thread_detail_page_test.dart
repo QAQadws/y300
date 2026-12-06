@@ -2420,6 +2420,87 @@ void main() {
       },
     );
 
+    testWidgets(
+      'page navigation transport failure retains posts, reply draft, and scroll position',
+      (tester) async {
+        final requestedPages = <int>[];
+        final repository = _FakeThreadRepository((String tid, int page) async {
+          requestedPages.add(page);
+          if (page == 2) {
+            return const ApiFailure<ThreadDetailData>(
+              ApiError(type: ApiErrorType.network, message: 'page 2 timeout'),
+            );
+          }
+          return ApiSuccess<ThreadDetailData>(
+            ThreadDetailData(
+              tid: tid,
+              fid: '33',
+              forumName: '测试版块',
+              subject: '测试主题',
+              author: 'alice',
+              replies: 20,
+              views: 100,
+              currentPage: 1,
+              perPage: 10,
+              lastPage: 2,
+              nextPageUrl: 'https://bbs.yamibo.com/thread-100-2-1.html',
+              posts: List<ThreadPost>.generate(
+                12,
+                (index) => ThreadPost(
+                  pid: 'p${index + 1}',
+                  author: 'user$index',
+                  authorId: '${index + 1}',
+                  message: '<p>第一页楼层内容 $index</p><p>填充高度段落</p>',
+                  number: index + 1,
+                  isFirst: index == 0,
+                  dateline: 'today',
+                ),
+              ),
+            ),
+          );
+        });
+
+        await tester.pumpWidget(_buildTestApp(repository));
+        await tester.pumpAndSettle();
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(ThreadDetailPage)),
+        );
+        const args = ThreadDetailArgs(tid: '100', subject: '测试主题');
+        container
+            .read(threadDetailControllerProvider(args).notifier)
+            .updateReplyText('未发送的草稿');
+
+        final loadMore = find.byKey(
+          const Key('thread-detail-load-more-button'),
+        );
+        final list = find.byKey(const Key('thread-detail-list'));
+        await tester.dragUntilVisible(loadMore, list, const Offset(0, -320));
+        await tester.pumpAndSettle();
+        final scrollable = tester.state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        );
+        final offsetBefore = scrollable.position.pixels;
+        expect(offsetBefore, greaterThan(0));
+
+        await tester.tap(loadMore);
+        await tester.pumpAndSettle();
+
+        final state = container
+            .read(threadDetailControllerProvider(args))
+            .value!;
+        expect(requestedPages, <int>[1, 2]);
+        expect(state.currentPage, 1);
+        expect(state.posts, hasLength(12));
+        expect(state.replyText, '未发送的草稿');
+        expect(
+          find.byKey(const Key('thread-detail-page-load-failed')),
+          findsOneWidget,
+        );
+        expect(scrollable.position.pixels, closeTo(offsetBefore, 0.5));
+      },
+    );
+
     for (final source in <String>['network', 'snapshot', 'document cache']) {
       testWidgets('records one visible visit from $source content', (
         tester,

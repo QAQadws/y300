@@ -272,6 +272,14 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
   }
 
   Future<void> loadPage(int page) {
+    final current = state.value;
+    if (page < 1 ||
+        current == null ||
+        current.isLoadingMore ||
+        page == current.currentPage ||
+        (current.lastPage != null && page > current.lastPage!)) {
+      return Future<void>.value();
+    }
     return _replaceWithPage(page: page);
   }
 
@@ -749,11 +757,14 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
     required Map<String, String> queryParameters,
     ThreadUiErrorCode? failureCode,
     bool validateTarget = false,
+    ThreadDetailPageState? retainOnFailure,
   }) async {
     final generation = ++_pageLoadGeneration;
     bool isCurrent() => ref.mounted && generation == _pageLoadGeneration;
-    _ratingsLoader.reset();
-    _commentsLoader.reset();
+    if (retainOnFailure == null) {
+      _ratingsLoader.reset();
+      _commentsLoader.reset();
+    }
     _logNative(
       'controller_load',
       'tid=${_args.tid} page=$page previous=${previous.length} '
@@ -941,6 +952,10 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
               'firstPid=${merged.isEmpty ? '-' : merged.first.pid} '
               'firstMessageLength=${merged.isEmpty ? 0 : merged.first.message.length}',
         );
+        if (retainOnFailure != null) {
+          _ratingsLoader.reset();
+          _commentsLoader.reset();
+        }
         if (checkTarget) _initialTargetValidated = true;
         return viewState;
       } catch (error, stackTrace) {
@@ -950,19 +965,32 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
               'error=${_oneLine(error.toString())} '
               'stack=${_stackHead(stackTrace)}',
         );
+        final processingFailure = ThreadActionFailure(
+          code:
+              failureCode ??
+              (page == 1
+                  ? ThreadUiErrorCode.loadFailed
+                  : ThreadUiErrorCode.pageLoadFailed),
+          detail: error.toString(),
+        );
+        if (retainOnFailure != null && retainOnFailure.posts.isNotEmpty) {
+          return retainOnFailure.copyWith(
+            isLoadingInitial: false,
+            isLoadingMore: false,
+            ratingsByPostId: _ratingsLoader.values,
+            commentsByPostId: _commentsLoader.values,
+            errorMessage: '帖子详情处理失败（$stage）：${_oneLine(error.toString())}',
+            loadFailure: processingFailure,
+          );
+        }
+        _ratingsLoader.reset();
+        _commentsLoader.reset();
         return _failureState(
           page: page,
           previous: previous,
           queryParameters: queryParameters,
           message: '帖子详情处理失败（$stage）：${_oneLine(error.toString())}',
-          failure: ThreadActionFailure(
-            code:
-                failureCode ??
-                (page == 1
-                    ? ThreadUiErrorCode.loadFailed
-                    : ThreadUiErrorCode.pageLoadFailed),
-            detail: error.toString(),
-          ),
+          failure: processingFailure,
         );
       }
     }
@@ -976,32 +1004,52 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
           'type=${failure.kind.name} status=${failure.statusCode ?? '-'} '
           'message=${_oneLine(failure.diagnosticMessage)}',
     );
+    final resolvedFailure = ThreadActionFailure(
+      code: failure.kind == DataReadFailureKind.unauthorized
+          ? ThreadUiErrorCode.loginRequired
+          : checkTarget &&
+                (failure.statusCode == 403 ||
+                    failure.code == 'thread_post_location_permission_denied')
+          ? ThreadUiErrorCode.permissionDenied
+          : checkTarget &&
+                (failure.kind == DataReadFailureKind.network ||
+                    failure.kind == DataReadFailureKind.timeout ||
+                    failure.kind == DataReadFailureKind.server)
+          ? ThreadUiErrorCode.targetNetworkFailed
+          : checkTarget
+          ? ThreadUiErrorCode.targetUnconfirmed
+          : (failureCode ??
+                (page == 1
+                    ? ThreadUiErrorCode.loadFailed
+                    : ThreadUiErrorCode.pageLoadFailed)),
+      detail: failure.diagnosticMessage,
+      message: failure.diagnosticMessage,
+    );
+    // Keep the visible posts and draft on transport failures; auth/business
+    // denials still fail closed to the error state.
+    final shouldRetain =
+        retainOnFailure != null &&
+        retainOnFailure.posts.isNotEmpty &&
+        failure.kind != DataReadFailureKind.unauthorized &&
+        failure.kind != DataReadFailureKind.business;
+    if (shouldRetain) {
+      return retainOnFailure.copyWith(
+        isLoadingInitial: false,
+        isLoadingMore: false,
+        ratingsByPostId: _ratingsLoader.values,
+        commentsByPostId: _commentsLoader.values,
+        errorMessage: failure.diagnosticMessage,
+        loadFailure: resolvedFailure,
+      );
+    }
+    _ratingsLoader.reset();
+    _commentsLoader.reset();
     return _failureState(
       page: page,
       previous: previous,
       queryParameters: queryParameters,
       message: failure.diagnosticMessage,
-      failure: ThreadActionFailure(
-        code: failure.kind == DataReadFailureKind.unauthorized
-            ? ThreadUiErrorCode.loginRequired
-            : checkTarget &&
-                  (failure.statusCode == 403 ||
-                      failure.code == 'thread_post_location_permission_denied')
-            ? ThreadUiErrorCode.permissionDenied
-            : checkTarget &&
-                  (failure.kind == DataReadFailureKind.network ||
-                      failure.kind == DataReadFailureKind.timeout ||
-                      failure.kind == DataReadFailureKind.server)
-            ? ThreadUiErrorCode.targetNetworkFailed
-            : checkTarget
-            ? ThreadUiErrorCode.targetUnconfirmed
-            : (failureCode ??
-                  (page == 1
-                      ? ThreadUiErrorCode.loadFailed
-                      : ThreadUiErrorCode.pageLoadFailed)),
-        detail: failure.diagnosticMessage,
-        message: failure.diagnosticMessage,
-      ),
+      failure: resolvedFailure,
     );
   }
 
@@ -1070,15 +1118,27 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
       previous: const <ThreadPost>[],
       queryParameters: nextQuery,
       failureCode: ThreadUiErrorCode.pageLoadFailed,
+      retainOnFailure: current,
     );
     if (!ref.mounted || generation != _pageLoadGeneration) return;
     final afterLoading = state.value ?? current;
+    final retainedAfterFailure =
+        next.loadFailure != null && next.posts.isNotEmpty;
     state = AsyncData(
       next.copyWith(
         isThreadFavorited: afterLoading.isThreadFavorited,
         threadFavoriteHint: afterLoading.threadFavoriteHint,
         selectedPollOptionIds: afterLoading.selectedPollOptionIds,
         isPollVoteSubmitting: false,
+        replyText: retainedAfterFailure
+            ? afterLoading.replyText
+            : next.replyText,
+        ratingsByPostId: retainedAfterFailure
+            ? _ratingsLoader.values
+            : next.ratingsByPostId,
+        commentsByPostId: retainedAfterFailure
+            ? _commentsLoader.values
+            : next.commentsByPostId,
       ),
     );
   }

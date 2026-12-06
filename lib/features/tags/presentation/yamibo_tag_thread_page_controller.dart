@@ -40,6 +40,8 @@ class YamiboTagThreadPageState {
     this.capabilities,
     this.metadata,
     this.errorMessage,
+    this.isPageLoadError = false,
+    this.pageErrorRevision = 0,
   });
 
   final String tagId;
@@ -50,6 +52,8 @@ class YamiboTagThreadPageState {
   final ForumTagDirectoryReadCapabilities? capabilities;
   final DataReadMetadata? metadata;
   final String? errorMessage;
+  final bool isPageLoadError;
+  final int pageErrorRevision;
 
   YamiboTagThreadPageState copyWith({
     String? tagId,
@@ -60,6 +64,8 @@ class YamiboTagThreadPageState {
     ForumTagDirectoryReadCapabilities? capabilities,
     DataReadMetadata? metadata,
     String? errorMessage,
+    bool? isPageLoadError,
+    int? pageErrorRevision,
     bool clearError = false,
   }) {
     return YamiboTagThreadPageState(
@@ -71,6 +77,10 @@ class YamiboTagThreadPageState {
       capabilities: capabilities ?? this.capabilities,
       metadata: metadata ?? this.metadata,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      isPageLoadError: clearError
+          ? false
+          : (isPageLoadError ?? this.isPageLoadError),
+      pageErrorRevision: pageErrorRevision ?? this.pageErrorRevision,
     );
   }
 
@@ -96,13 +106,17 @@ class YamiboTagThreadPageController
   YamiboTagThreadPageController(this._args);
 
   final YamiboTagThreadPageArgs _args;
+  int _requestGeneration = 0;
 
   @override
   FutureOr<YamiboTagThreadPageState> build() {
+    _requestGeneration++;
+    ref.onDispose(() => _requestGeneration++);
     return _load(
       ForumTagDirectoryQuery(tagId: _args.tagId, page: _args.page),
       previous: null,
       cachePolicy: CacheLoadPolicy.cacheFirst,
+      isPageLoad: false,
     );
   }
 
@@ -112,14 +126,26 @@ class YamiboTagThreadPageController
       tagId: current.tagId,
       page: current.data?.pagination.currentPage ?? current.page,
     );
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(
+    final generation = ++_requestGeneration;
+    if (current.data == null) {
+      state = const AsyncLoading();
+    } else {
+      state = AsyncData(
+        current.copyWith(isLoadingPage: false, clearError: true),
+      );
+    }
+    final next = await AsyncValue.guard(
       () => _load(
         query,
         previous: current,
         cachePolicy: CacheLoadPolicy.networkFirst,
+        isPageLoad: false,
       ),
     );
+    if (!ref.mounted || generation != _requestGeneration) {
+      return;
+    }
+    state = next;
   }
 
   Future<void> loadPage(int page) async {
@@ -135,12 +161,17 @@ class YamiboTagThreadPageController
         (pagination?.hasPrevious == false && page < currentPage)) {
       return;
     }
+    final generation = ++_requestGeneration;
     state = AsyncData(current.copyWith(isLoadingPage: true, clearError: true));
     final next = await _load(
       ForumTagDirectoryQuery(tagId: current.tagId, page: page),
       previous: current,
       cachePolicy: CacheLoadPolicy.cacheFirst,
+      isPageLoad: true,
     );
+    if (!ref.mounted || generation != _requestGeneration) {
+      return;
+    }
     state = AsyncData(next);
   }
 
@@ -148,6 +179,7 @@ class YamiboTagThreadPageController
     ForumTagDirectoryQuery query, {
     required YamiboTagThreadPageState? previous,
     required CacheLoadPolicy cachePolicy,
+    required bool isPageLoad,
   }) async {
     final result = await ref
         .read(forumTagDirectoryRepositoryProvider)
@@ -171,9 +203,26 @@ class YamiboTagThreadPageController
       );
     }
     final failure = result.failureOrNull!;
-    return (previous ?? YamiboTagThreadPageState.initial(_args)).copyWith(
+    final retain =
+        failure.kind != DataReadFailureKind.unauthorized &&
+        failure.kind != DataReadFailureKind.business;
+    if (!retain) {
+      return YamiboTagThreadPageState.initial(_args).copyWith(
+        page: query.page,
+        isLoadingPage: false,
+        errorMessage: failure.diagnosticMessage,
+        isPageLoadError: false,
+      );
+    }
+    final base = previous ?? YamiboTagThreadPageState.initial(_args);
+    final isRetainedPageError = isPageLoad && previous?.data != null;
+    return base.copyWith(
       isLoadingPage: false,
       errorMessage: failure.diagnosticMessage,
+      isPageLoadError: isRetainedPageError,
+      pageErrorRevision: isRetainedPageError
+          ? base.pageErrorRevision + 1
+          : base.pageErrorRevision,
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -205,6 +207,93 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'page failure shows transient feedback without scrolling or shifting pager, and success scrolls to top',
+    (tester) async {
+      final repository = _FakeForumTagDirectoryRepository(topicCount: 20)
+        ..failPage = 2;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            forumTagDirectoryRepositoryProvider.overrideWithValue(repository),
+          ],
+          child: const LocalizedTestApp(
+            home: YamiboTagThreadPage(tagId: '21920'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final list = find.byKey(const Key('yamibo-tag-thread-list'));
+      final nextButton = find.byKey(const Key('yamibo-tag-next-page-button'));
+      await tester.dragUntilVisible(nextButton, list, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      final scrollable = tester.state<ScrollableState>(
+        find.descendant(of: list, matching: find.byType(Scrollable)).first,
+      );
+      final offsetBefore = scrollable.position.pixels;
+      expect(offsetBefore, greaterThan(0));
+
+      await tester.tap(nextButton);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('yamibo-tag-page-load-failed')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('yamibo-tag-refresh-inline-error')),
+        findsNothing,
+      );
+      expect(scrollable.position.pixels, closeTo(offsetBefore, 0.5));
+
+      // Let the transient snackbar dismiss so it no longer overlays the pager.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      repository.failPage = null;
+      await tester.tap(nextButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('yamibo-tag-thread-572515')), findsOneWidget);
+      expect(scrollable.position.pixels, closeTo(0, 0.5));
+    },
+  );
+
+  testWidgets('refresh supersedes an in-flight page request', (tester) async {
+    final pageTwoGate = Completer<void>();
+    final repository = _FakeForumTagDirectoryRepository(
+      pageTwoGate: pageTwoGate,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          forumTagDirectoryRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: const LocalizedTestApp(
+          home: YamiboTagThreadPage(tagId: '21920'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('yamibo-tag-next-page-button')));
+    await tester.pump();
+
+    await tester.drag(
+      find.byKey(const Key('yamibo-tag-thread-list')),
+      const Offset(0, 240),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('yamibo-tag-thread-572514')), findsOneWidget);
+
+    pageTwoGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('yamibo-tag-thread-572514')), findsOneWidget);
+    expect(find.byKey(const Key('yamibo-tag-thread-572515')), findsNothing);
+  });
 }
 
 String? _metricSemanticsLabel(WidgetTester tester, String keyValue) {
@@ -224,13 +313,18 @@ class _FakeForumTagDirectoryRepository implements ForumTagDirectoryRepository {
     this.includeOptionalMetadata = true,
     this.tagName = 'きさらぎ壱吾短篇集',
     this.useLongMetadata = false,
+    this.topicCount = 1,
+    this.pageTwoGate,
   });
 
   final bool includeOptionalMetadata;
   final String tagName;
   final bool useLongMetadata;
+  final int topicCount;
+  final Completer<void>? pageTwoGate;
   final List<int> requestedPages = <int>[];
   bool failRefresh = false;
+  int? failPage;
 
   @override
   ForumTagDirectorySourceCapabilities get capabilities =>
@@ -245,7 +339,11 @@ class _FakeForumTagDirectoryRepository implements ForumTagDirectoryRepository {
     CacheLoadPolicy cachePolicy = CacheLoadPolicy.cacheFirst,
   }) async {
     requestedPages.add(query.page);
-    if (failRefresh && cachePolicy == CacheLoadPolicy.networkFirst) {
+    if (query.page == 2 && pageTwoGate != null) {
+      await pageTwoGate!.future;
+    }
+    if ((failRefresh && cachePolicy == CacheLoadPolicy.networkFirst) ||
+        failPage == query.page) {
       return const DataReadFailure(
         kind: DataReadFailureKind.network,
         code: 'fake_network_failure',
@@ -253,36 +351,43 @@ class _FakeForumTagDirectoryRepository implements ForumTagDirectoryRepository {
       );
     }
     final isPageTwo = query.page == 2;
-    final topic = ForumTagTopicSummary(
-      tid: isPageTwo ? '572515' : '572514',
-      title: isPageTwo
-          ? '【个人汉化】[きさらぎ壱吾]传闻中的二人'
-          : useLongMetadata
-          ? '【个人汉化】这是一个用于验证最多显示两行并安全省略的超长帖子标题'
-          : '【个人汉化】[きさらぎ壱吾]晒猫',
-      forumId: '30',
-      forumName: includeOptionalMetadata
-          ? useLongMetadata
-                ? '这是一个非常长的论坛版块名称'
-                : '中文百合漫画区'
-          : null,
-      authorId: includeOptionalMetadata ? '399468' : null,
-      authorName: includeOptionalMetadata
-          ? useLongMetadata
-                ? '这是一个非常长的作者名称'
-                : '2440760273'
-          : null,
-      createdAt: includeOptionalMetadata ? '2026-6-15' : null,
-      replyCount: includeOptionalMetadata ? (isPageTwo ? 13 : 14) : null,
-      viewCount: includeOptionalMetadata ? (isPageTwo ? 3523 : 3092) : null,
-      lastPosterName: includeOptionalMetadata ? 'hyrami' : null,
-      lastPostAt: includeOptionalMetadata ? '2026-6-18 20:55' : null,
-      hasImageAttachment: includeOptionalMetadata ? true : null,
-      hasAttachment: includeOptionalMetadata ? false : null,
-    );
+    final topics = List<ForumTagTopicSummary>.generate(topicCount, (index) {
+      final tid = index == 0
+          ? (isPageTwo ? '572515' : '572514')
+          : '${isPageTwo ? 600000 : 500000 + index}';
+      return ForumTagTopicSummary(
+        tid: tid,
+        title: isPageTwo
+            ? '【个人汉化】[きさらぎ壱吾]传闻中的二人$index'
+            : useLongMetadata
+            ? '【个人汉化】这是一个用于验证最多显示两行并安全省略的超长帖子标题'
+            : index == 0
+            ? '【个人汉化】[きさらぎ壱吾]晒猫'
+            : '【个人汉化】[きさらぎ壱吾]晒猫 $index',
+        forumId: '30',
+        forumName: includeOptionalMetadata
+            ? useLongMetadata
+                  ? '这是一个非常长的论坛版块名称'
+                  : '中文百合漫画区'
+            : null,
+        authorId: includeOptionalMetadata ? '399468' : null,
+        authorName: includeOptionalMetadata
+            ? useLongMetadata
+                  ? '这是一个非常长的作者名称'
+                  : '2440760273'
+            : null,
+        createdAt: includeOptionalMetadata ? '2026-6-15' : null,
+        replyCount: includeOptionalMetadata ? (isPageTwo ? 13 : 14) : null,
+        viewCount: includeOptionalMetadata ? (isPageTwo ? 3523 : 3092) : null,
+        lastPosterName: includeOptionalMetadata ? 'hyrami' : null,
+        lastPostAt: includeOptionalMetadata ? '2026-6-18 20:55' : null,
+        hasImageAttachment: includeOptionalMetadata ? true : null,
+        hasAttachment: includeOptionalMetadata ? false : null,
+      );
+    });
     final data = ForumTagDirectoryData(
       tag: ForumTagIdentity(id: '21920', name: tagName),
-      topics: <ForumTagTopicSummary>[topic],
+      topics: topics,
       pagination: ForumTagPagination(
         currentPage: query.page,
         totalPages: 2,
