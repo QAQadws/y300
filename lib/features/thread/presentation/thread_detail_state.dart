@@ -42,16 +42,12 @@ class ThreadDetailPageState {
     this.pollVoteCommandAvailable = false,
     this.ratingsByPostId = const <String, ThreadPostRatingsViewState>{},
     this.commentsByPostId = const <String, ThreadPostCommentsViewState>{},
-    required this.replyText,
-    required this.isReplySubmitting,
-    required this.replyHint,
     this.capabilities,
     this.readMetadata,
     this.errorMessage,
     this.loadFailure,
     this.threadFavoriteNotice,
     this.pollVoteNotice,
-    this.replyNotice,
   });
 
   final String tid;
@@ -89,16 +85,12 @@ class ThreadDetailPageState {
   final bool pollVoteCommandAvailable;
   final Map<String, ThreadPostRatingsViewState> ratingsByPostId;
   final Map<String, ThreadPostCommentsViewState> commentsByPostId;
-  final String replyText;
-  final bool isReplySubmitting;
-  final String? replyHint;
   final ThreadDetailReadCapabilities? capabilities;
   final DataReadMetadata? readMetadata;
   final String? errorMessage;
   final ThreadActionFailure? loadFailure;
   final ThreadActionNotice? threadFavoriteNotice;
   final ThreadActionNotice? pollVoteNotice;
-  final ThreadActionNotice? replyNotice;
 
   bool get isOnlyAuthorView =>
       (queryParameters['authorid']?.trim().isNotEmpty ?? false);
@@ -146,16 +138,12 @@ class ThreadDetailPageState {
       selectedPollOptionIds: const <String>{},
       isPollVoteSubmitting: false,
       pollVoteHint: null,
-      replyText: '',
-      isReplySubmitting: false,
-      replyHint: null,
       capabilities: null,
       readMetadata: null,
       errorMessage: null,
       loadFailure: null,
       threadFavoriteNotice: null,
       pollVoteNotice: null,
-      replyNotice: null,
     );
   }
 
@@ -195,24 +183,18 @@ class ThreadDetailPageState {
     bool? pollVoteCommandAvailable,
     Map<String, ThreadPostRatingsViewState>? ratingsByPostId,
     Map<String, ThreadPostCommentsViewState>? commentsByPostId,
-    String? replyText,
-    bool? isReplySubmitting,
-    String? replyHint,
     ThreadDetailReadCapabilities? capabilities,
     DataReadMetadata? readMetadata,
     String? errorMessage,
     ThreadActionFailure? loadFailure,
     ThreadActionNotice? threadFavoriteNotice,
     ThreadActionNotice? pollVoteNotice,
-    ThreadActionNotice? replyNotice,
-    bool clearReplyHint = false,
     bool clearThreadFavoriteHint = false,
     bool clearPollVoteHint = false,
     bool clearError = false,
     bool clearLoadFailure = false,
     bool clearThreadFavoriteNotice = false,
     bool clearPollVoteNotice = false,
-    bool clearReplyNotice = false,
     bool clearSourceTagName = false,
     bool clearTypeName = false,
     bool clearLastPage = false,
@@ -278,9 +260,6 @@ class ThreadDetailPageState {
           pollVoteCommandAvailable ?? this.pollVoteCommandAvailable,
       ratingsByPostId: ratingsByPostId ?? this.ratingsByPostId,
       commentsByPostId: commentsByPostId ?? this.commentsByPostId,
-      replyText: replyText ?? this.replyText,
-      isReplySubmitting: isReplySubmitting ?? this.isReplySubmitting,
-      replyHint: clearReplyHint ? null : (replyHint ?? this.replyHint),
       capabilities: capabilities ?? this.capabilities,
       readMetadata: readMetadata ?? this.readMetadata,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -291,7 +270,6 @@ class ThreadDetailPageState {
       pollVoteNotice: clearPollVoteNotice
           ? null
           : (pollVoteNotice ?? this.pollVoteNotice),
-      replyNotice: clearReplyNotice ? null : (replyNotice ?? this.replyNotice),
     );
   }
 }

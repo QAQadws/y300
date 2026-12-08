@@ -7,7 +7,6 @@ import 'package:y300/features/thread/domain/services/thread_post_target_loader.d
 import 'package:y300/core/config/app_config.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
-import 'package:y300/features/reply/data/providers/reply_providers.dart';
 import 'package:y300/features/tags/data/providers/tag_providers.dart';
 import 'package:y300/features/thread/data/providers/thread_favorite_providers.dart';
 import 'package:y300/features/thread/data/providers/thread_interaction_providers.dart';
@@ -662,102 +661,6 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
     }
   }
 
-  void updateReplyText(String value) {
-    final current = state.value;
-    if (current == null) {
-      return;
-    }
-    state = AsyncData(current.copyWith(replyText: value, clearReplyHint: true));
-  }
-
-  Future<void> submitReply() async {
-    final current = state.value;
-    if (current == null || current.isReplySubmitting) {
-      return;
-    }
-    final message = current.replyText.trim();
-    if (message.isEmpty) {
-      state = AsyncData(
-        current.copyWith(
-          replyNotice: const ThreadActionNotice(
-            code: ThreadActionNoticeCode.validation,
-            action: ThreadActionKind.reply,
-          ),
-        ),
-      );
-      return;
-    }
-
-    state = AsyncData(
-      current.copyWith(isReplySubmitting: true, clearReplyHint: true),
-    );
-
-    final result = await ref
-        .read(threadReplyCommandProvider)
-        .execute(
-          ThreadReplySubmission(
-            target: ThreadReplyTarget.thread(
-              fid: current.fid,
-              tid: current.tid,
-            ),
-            message: message,
-            useSignature: true,
-          ),
-        );
-
-    final afterSubmit = state.value ?? current;
-    if (result case DataCommandApplied<ThreadReplyReceipt>()) {
-      state = AsyncData(
-        afterSubmit.copyWith(
-          isReplySubmitting: false,
-          replyText: '',
-          replyNotice: const ThreadActionNotice(
-            code: ThreadActionNoticeCode.success,
-            action: ThreadActionKind.reply,
-          ),
-        ),
-      );
-    } else {
-      state = AsyncData(
-        afterSubmit.copyWith(
-          isReplySubmitting: false,
-          replyNotice: ThreadActionNotice(
-            code: result is DataCommandOutcomeUnknown<ThreadReplyReceipt>
-                ? ThreadActionNoticeCode.unknown
-                : _noticeCodeForCommand(result.failureOrNull),
-            action: ThreadActionKind.reply,
-            commandFailure: result.failureOrNull,
-          ),
-        ),
-      );
-    }
-
-    if (result is DataCommandApplied<ThreadReplyReceipt>) {
-      final latest = state.value;
-      if (latest == null) {
-        return;
-      }
-      await _invalidateCurrentThreadCache(latest.tid);
-      final generation = _pageLoadGeneration + 1;
-      final reloaded = await _loadPage(
-        page: latest.currentPage <= 0 ? 1 : latest.currentPage,
-        previous: const <ThreadPost>[],
-        queryParameters: latest.queryParameters,
-      );
-      if (!ref.mounted || generation != _pageLoadGeneration) return;
-      state = AsyncData(
-        reloaded.copyWith(
-          replyHint: latest.replyHint,
-          replyText: latest.replyText,
-          isThreadFavorited: latest.isThreadFavorited,
-          threadFavoriteHint: latest.threadFavoriteHint,
-          threadFavoriteNotice: latest.threadFavoriteNotice,
-          replyNotice: latest.replyNotice,
-        ),
-      );
-    }
-  }
-
   Future<ThreadDetailPageState> _loadPage({
     required int page,
     required List<ThreadPost> previous,
@@ -944,9 +847,6 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
           isPollVoteSubmitting: false,
           pollVoteHint: null,
           pollVoteCommandAvailable: _pollVoteCommandAvailable(),
-          replyText: '',
-          isReplySubmitting: false,
-          replyHint: null,
           capabilities: capabilities,
           readMetadata: metadata,
         );
@@ -1032,7 +932,7 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
       detail: failure.diagnosticMessage,
       message: failure.diagnosticMessage,
     );
-    // Keep the visible posts and draft on transport failures; auth/business
+    // Keep the visible posts on transport failures; auth/business
     // denials still fail closed to the error state.
     final shouldRetain =
         retainOnFailure != null &&
@@ -1101,9 +1001,6 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
       isPollVoteSubmitting: false,
       pollVoteHint: null,
       pollVoteCommandAvailable: false,
-      replyText: '',
-      isReplySubmitting: false,
-      replyHint: null,
       errorMessage: message,
       loadFailure: failure,
     );
@@ -1143,9 +1040,6 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
         threadFavoriteHint: afterLoading.threadFavoriteHint,
         selectedPollOptionIds: afterLoading.selectedPollOptionIds,
         isPollVoteSubmitting: false,
-        replyText: retainedAfterFailure
-            ? afterLoading.replyText
-            : next.replyText,
         ratingsByPostId: retainedAfterFailure
             ? _ratingsLoader.values
             : next.ratingsByPostId,

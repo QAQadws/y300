@@ -2425,7 +2425,7 @@ void main() {
     );
 
     testWidgets(
-      'page navigation transport failure retains posts, reply draft, and scroll position',
+      'page navigation transport failure retains posts and scroll position',
       (tester) async {
         final requestedPages = <int>[];
         Completer<ApiResult<ThreadDetailData>>? retryGate;
@@ -2475,9 +2475,6 @@ void main() {
           tester.element(find.byType(ThreadDetailPage)),
         );
         const args = ThreadDetailArgs(tid: '100', subject: '测试主题');
-        container
-            .read(threadDetailControllerProvider(args).notifier)
-            .updateReplyText('未发送的草稿');
 
         final loadMore = find.byKey(
           const Key('thread-detail-load-more-button'),
@@ -2500,7 +2497,6 @@ void main() {
         expect(requestedPages, <int>[1, 2]);
         expect(state.currentPage, 1);
         expect(state.posts, hasLength(12));
-        expect(state.replyText, '未发送的草稿');
         expect(state.loadFailure, isNotNull);
         expect(
           find.byKey(const Key('thread-detail-page-load-failed')),
@@ -7100,9 +7096,11 @@ void main() {
       expect(find.text(l10n.threadFavoriteParseQueued), findsOneWidget);
     });
 
-    testWidgets('opens reply composer and submits reply via shared composer', (
+    testWidgets('applied composer reply reloads and displays the new post', (
       tester,
     ) async {
+      const message = '这是测试回复';
+      final replyCommand = _FakeThreadReplyCommand();
       final repository = _FakeThreadRepository((tid, page) async {
         return ApiSuccess(
           ThreadDetailData(
@@ -7124,17 +7122,24 @@ void main() {
                 isFirst: true,
                 dateline: 'today',
               ),
+              if (replyCommand.submissions.isNotEmpty)
+                _post(
+                  pid: 'p2',
+                  author: 'bob',
+                  authorId: '2',
+                  number: 2,
+                  message: '<p>$message</p>',
+                ),
             ],
           ),
         );
       });
-      final replyRepo = _FakeThreadReplyCommand();
       final invalidationService = _FakeNativePageCacheInvalidationService();
 
       await tester.pumpWidget(
         _buildTestApp(
           repository,
-          replyRepository: replyRepo,
+          replyRepository: replyCommand,
           pageCacheInvalidationService: invalidationService,
         ),
       );
@@ -7142,36 +7147,80 @@ void main() {
 
       expect(find.byKey(const Key('thread-reply-submit-button')), findsNothing);
       expect(find.byKey(const Key('thread-reply-input')), findsNothing);
+      expect(_richTextContaining(message), findsNothing);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ThreadDetailPage)),
+      );
+      await _sendThreadReplyFromComposer(tester, message);
 
-      await tester.tap(
-        find.byKey(const Key('thread-detail-appbar-reply-button')),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const Key('reply-composer-quill-editor')),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('reply-composer-source-button')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('reply-composer-message-input')),
-        '这是测试回复',
-      );
-      await tester.pump();
-      final sendButton = tester.widget<IconButton>(
-        find.byKey(const Key('reply-composer-send-button')),
-      );
-      expect(sendButton.onPressed, isNotNull);
-      await tester.tap(find.byKey(const Key('reply-composer-send-button')));
-      await tester.pumpAndSettle();
-
-      expect(replyRepo.called, isTrue);
-      expect(replyRepo.lastSubmission?.message, '这是测试回复');
+      expect(replyCommand.submissions.single.message, message);
       expect(invalidationService.invalidatedThreadIds, <String>['100']);
-      expect(find.text('回复成功'), findsOneWidget);
+      expect(repository.queryHistory, hasLength(2));
+      expect(find.byKey(const Key('reply-composer-send-button')), findsNothing);
+      expect(_richTextContaining(message), findsOneWidget);
+      expect(find.text(l10n.replySubmitSuccess), findsOneWidget);
     });
+
+    testWidgets(
+      'unconfirmed composer reply keeps the text without refreshing or resending',
+      (tester) async {
+        const message = '未确认的回复';
+        const diagnostic = 'test_reply_receipt_missing';
+        final replyCommand = _FakeThreadReplyCommand(
+          result: const DataCommandOutcomeUnknown<ThreadReplyReceipt>(
+            DataCommandFailure(
+              kind: DataCommandFailureKind.network,
+              retryPolicy: DataCommandRetryPolicy.explicitOnly,
+              diagnosticMessage: diagnostic,
+            ),
+          ),
+        );
+        final repository = _FakeThreadRepository(
+          (String tid, int page) async =>
+              ApiSuccess(_postLoadingTestData(tid, page)),
+        );
+        final invalidationService = _FakeNativePageCacheInvalidationService();
+        await tester.pumpWidget(
+          _buildTestApp(
+            repository,
+            replyRepository: replyCommand,
+            pageCacheInvalidationService: invalidationService,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _sendThreadReplyFromComposer(tester, message);
+
+        final input = find.byKey(const Key('reply-composer-message-input'));
+        final l10n = AppLocalizations.of(tester.element(input));
+        expect(tester.widget<TextField>(input).controller?.text, message);
+        expect(find.text(l10n.composerOutcomeUnknown('reply')), findsOneWidget);
+        expect(find.textContaining(diagnostic), findsNothing);
+        expect(replyCommand.submissions.single.message, message);
+        expect(invalidationService.invalidatedThreadIds, isEmpty);
+        expect(repository.queryHistory, hasLength(1));
+      },
+    );
   });
+}
+
+Future<void> _sendThreadReplyFromComposer(
+  WidgetTester tester,
+  String message,
+) async {
+  await tester.tap(find.byKey(const Key('thread-detail-appbar-reply-button')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('reply-composer-quill-editor')), findsOneWidget);
+  await tester.tap(find.byKey(const Key('reply-composer-source-button')));
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.byKey(const Key('reply-composer-message-input')),
+    message,
+  );
+  await tester.pump();
+  final send = find.byKey(const Key('reply-composer-send-button'));
+  expect(tester.widget<IconButton>(send).onPressed, isNotNull);
+  await tester.tap(send);
+  await tester.pumpAndSettle();
 }
 
 final commentsCapabilities = ThreadPostCommentsReadCapabilities(
@@ -8369,8 +8418,18 @@ final ThreadReplyCapabilities _threadReplyCapabilities =
     );
 
 class _FakeThreadReplyCommand implements ThreadReplyCommand {
-  bool called = false;
-  ThreadReplySubmission? lastSubmission;
+  _FakeThreadReplyCommand({
+    this.result = const DataCommandApplied<ThreadReplyReceipt>(
+      ThreadReplyReceipt(
+        tid: '100',
+        pid: 'p2',
+        publicationState: ThreadPublicationState.published,
+      ),
+    ),
+  });
+
+  final DataCommandResult<ThreadReplyReceipt> result;
+  final submissions = <ThreadReplySubmission>[];
 
   @override
   ThreadReplyCapabilities get capabilities => _threadReplyCapabilities;
@@ -8379,15 +8438,8 @@ class _FakeThreadReplyCommand implements ThreadReplyCommand {
   Future<DataCommandResult<ThreadReplyReceipt>> execute(
     ThreadReplySubmission submission,
   ) async {
-    called = true;
-    lastSubmission = submission;
-    return const DataCommandApplied<ThreadReplyReceipt>(
-      ThreadReplyReceipt(
-        tid: '100',
-        pid: 'p2',
-        publicationState: ThreadPublicationState.published,
-      ),
-    );
+    submissions.add(submission);
+    return result;
   }
 }
 
