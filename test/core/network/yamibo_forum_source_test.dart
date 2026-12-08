@@ -12,6 +12,10 @@ import 'package:y300/core/network/yamibo_forum_client_host_adapters.dart';
 import 'package:y300/core/network/yamibo_forum_source_cache.dart';
 import 'package:y300/core/network/cookie_store.dart';
 import 'package:y300/core/network/yamibo_forum_home_cache_owner.dart';
+import 'package:y300/features/cache/data/providers/document_cache_providers.dart'
+    as documents;
+import 'package:y300/features/cache/data/providers/image_cache_providers.dart'
+    as images;
 import 'package:y300/features/cache/data/services/document_cache_service.dart';
 import 'package:y300/features/cache/data/services/parsed_snapshot_cache_service.dart';
 import 'package:y300/core/persistence/app_database.dart';
@@ -21,6 +25,22 @@ void main() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });
+
+  test('both cache entry points expose the same Riverpod providers', () {
+    expect(
+      images.documentCacheServiceProvider,
+      same(documents.documentCacheServiceProvider),
+    );
+    expect(
+      images.parsedSnapshotCacheServiceProvider,
+      same(documents.parsedSnapshotCacheServiceProvider),
+    );
+    expect(
+      images.forumHomeSnapshotMirrorProvider,
+      same(documents.forumHomeSnapshotMirrorProvider),
+    );
+  });
+
   test('only registered profiles resolve and scope boot reads stay local', () {
     final catalog = Y300ForumSourceCatalog(const [
       Y300ForumSourceProfile.parsing,

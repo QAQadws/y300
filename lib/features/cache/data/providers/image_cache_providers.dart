@@ -11,9 +11,9 @@ import 'package:y300/core/network/yamibo_forum_client_provider.dart';
 import 'package:y300/features/cache/data/services/cache_diagnostic_export_service.dart';
 import 'package:y300/features/cache/data/services/cache_budget_coordinator.dart';
 import 'package:y300/features/cache/data/providers/cache_mutation_provider.dart';
+import 'package:y300/features/cache/data/providers/document_cache_providers.dart';
 import 'package:y300/features/cache/data/services/default_image_cache_service.dart';
 import 'package:y300/features/cache/data/services/long_term_image_revalidator.dart';
-import 'package:y300/features/cache/data/services/document_cache_service.dart';
 import 'package:y300/features/cache/data/providers/image_cache_directory_provider.dart';
 import 'package:y300/features/cache/data/services/image_cache_manager_factory.dart';
 import 'package:y300/features/cache/data/services/image_cache_file_access.dart';
@@ -21,10 +21,7 @@ import 'package:y300/features/cache/data/services/image_cache_diagnostic_recorde
 import 'package:y300/features/cache/data/services/image_cache_access_recorder.dart';
 import 'package:y300/features/cache/data/services/y300_forum_resource_file_service.dart';
 import 'package:y300/features/cache/data/repositories/image_cache_repository.dart';
-import 'package:y300/features/cache/data/services/parsed_snapshot_cache_service.dart';
-import 'package:y300/features/cache/data/services/forum_home_snapshot_mirror.dart';
 import 'package:y300/features/cache/data/services/protected_cover_file_store.dart';
-import 'package:y300/features/cache/domain/models/document_cache_models.dart';
 import 'package:y300/features/cache/domain/models/cache_capacity_models.dart';
 import 'package:y300/features/cache/domain/models/cache_diagnostic_models.dart';
 import 'package:y300/features/cache/domain/services/forum_image_dimension_index.dart';
@@ -32,13 +29,13 @@ import 'package:y300/features/cache/domain/services/forum_image_precache_service
 import 'package:y300/features/cache/domain/services/forum_image_request_resolver.dart';
 import 'package:y300/features/cache/domain/services/image_cache_service.dart';
 import 'package:y300/features/cache/domain/services/native_page_cache_invalidation_service.dart';
-import 'package:y300/features/cache/domain/models/parsed_snapshot_cache_models.dart';
 import 'package:y300/features/cache/domain/services/protected_cover_cache_maintenance.dart';
 import 'package:y300/features/cache/presentation/services/default_forum_image_precache_service.dart';
 import 'package:y300/core/persistence/app_database.dart';
 import 'package:y300/features/storage/data/storage_providers.dart';
 
 export 'cache_mutation_provider.dart';
+export 'document_cache_providers.dart';
 
 final imageCacheDirectoryResolverProvider =
     Provider<ImageCacheDirectoryResolver>((ref) {
@@ -85,31 +82,6 @@ final imageCacheDiagnosticRecorderProvider =
 final encodedImageDimensionProbeProvider = Provider<EncodedImageDimensionProbe>(
   (ref) {
     return SerialEncodedImageDimensionProbe();
-  },
-);
-
-final documentCacheServiceProvider = Provider<DocumentCacheService>((ref) {
-  return LocalDocumentCacheService.lazy(
-    // The thread repository can be created by a widget test before the
-    // platform database factory is installed. Open the database on first use.
-    // The service memoizes the resulting Future, so this remains one DB
-    // session rather than a new open attempt per cache operation.
-    () => AppDatabase.open(),
-    mutationReporter: ref.watch(cacheMutationBusProvider),
-  );
-});
-
-final forumHomeSnapshotMirrorProvider = Provider<ForumHomeSnapshotMirror>(
-  (ref) => ForumHomeSnapshotMirror(),
-);
-
-final parsedSnapshotCacheServiceProvider = Provider<ParsedSnapshotCacheService>(
-  (ref) {
-    return LocalParsedSnapshotCacheService.lazy(
-      () => AppDatabase.open(),
-      mutationReporter: ref.watch(cacheMutationBusProvider),
-      homeMirror: ref.watch(forumHomeSnapshotMirrorProvider),
-    );
   },
 );
 

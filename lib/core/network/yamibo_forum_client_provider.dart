@@ -8,7 +8,7 @@ import 'package:y300/core/network/yamibo_forum_home_cache_owner.dart';
 import 'package:y300/core/network/yamibo_forum_source.dart';
 import 'package:y300/core/network/yamibo_forum_source_cache.dart';
 import 'package:y300/core/network/yamibo_forum_transport_providers.dart';
-import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
+import 'package:y300/features/cache/data/providers/document_cache_providers.dart';
 
 export 'yamibo_forum_transport_providers.dart';
 export 'yamibo_forum_source.dart';

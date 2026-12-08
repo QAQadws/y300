@@ -232,6 +232,19 @@ void main() {
 
     expect(source, isNot(contains('yamibo_forum_client_provider.dart')));
     expect(source, isNot(contains('image_cache_providers.dart')));
+    expect(source, isNot(contains('document_cache_providers.dart')));
+  });
+
+  test('forum client and local document stores avoid image cache wiring', () {
+    final client = File('lib/core/network/yamibo_forum_client_provider.dart')
+        .readAsStringSync();
+    final stores = File(
+      'lib/features/cache/data/providers/document_cache_providers.dart',
+    ).readAsStringSync();
+
+    expect(client, isNot(contains('image_cache_providers.dart')));
+    expect(stores, isNot(contains('image_cache_providers.dart')));
+    expect(stores, isNot(contains('yamibo_forum_client_provider.dart')));
   });
 
   test('auth feature cannot restore source-specific authentication calls', () {
