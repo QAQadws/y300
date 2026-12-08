@@ -4,13 +4,35 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+import java.util.Properties
+import java.io.FileInputStream
+import javax.inject.Inject
+
+abstract class SyncDebugForumHtml : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val samples: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun sync() {
+        outputDirectory.get().asFile.mkdirs()
+        fileSystem.sync {
+            into(outputDirectory)
+            from(samples) { into("flutter_assets/assets/prototypes/forum_html") }
+        }
+    }
+}
+
 // Release signing credentials are kept out of version control in
 // `android/key.properties` (git-ignored). When the file is absent — a fresh
 // clone, or a machine without the keystore — we fall back to debug signing so
 // `flutter run` still works. Only real release builds require the file.
-import java.util.Properties
-import java.io.FileInputStream
-
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 val hasReleaseKeystore = keystorePropertiesFile.exists()
@@ -77,10 +99,19 @@ android {
     }
 }
 
-// Some plugins bundle prebuilt libraries for every Android ABI. Filter those
-// libraries only from release variants so local x86/x86_64 emulator builds
-// keep working while the published APK remains truly arm64-only.
 androidComponents {
+    // Keep local HTML available to Flutter's bundle lookup in debug APKs.
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val taskName = "sync${variant.name.replaceFirstChar { it.uppercase() }}ForumHtml"
+        val syncHtml = tasks.register<SyncDebugForumHtml>(taskName) {
+            samples.from(rootProject.fileTree("../assets/prototypes/forum_html") { include("*.html") })
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(syncHtml, SyncDebugForumHtml::outputDirectory)
+    }
+
+    // Some plugins bundle prebuilt libraries for every Android ABI. Filter those
+    // libraries only from release variants so local x86/x86_64 emulator builds
+    // keep working while the published APK remains truly arm64-only.
     onVariants(selector().withBuildType("release")) { variant ->
         variant.packaging.jniLibs.excludes.addAll(
             "lib/armeabi-v7a/**",

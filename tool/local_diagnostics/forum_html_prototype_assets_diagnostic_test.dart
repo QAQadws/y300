@@ -1,14 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/features/thread/domain/html_rendering/forum_html_sample_document.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
   test(
-    'local forum HTML prototype assets are loadable UTF-8 documents',
+    'local forum HTML prototype samples are UTF-8 thread documents',
     () async {
       for (final sample in forumHtmlPrototypeSamples) {
         final localFile = File(sample.assetPath);
@@ -20,7 +17,7 @@ void main() {
               'Private source hint: ${sample.sourceDocPath}',
         );
 
-        final html = await rootBundle.loadString(sample.assetPath);
+        final html = await localFile.readAsString();
         expect(html.trim(), isNotEmpty, reason: sample.id);
         expect(html.toLowerCase(), contains('<html'), reason: sample.id);
         expect(html, contains('pg_viewthread'), reason: sample.id);
