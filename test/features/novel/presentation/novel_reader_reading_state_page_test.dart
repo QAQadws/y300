@@ -151,14 +151,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       final mountedSurface = tester.state(surfaceFinder);
       final before = _state(tester);
+      final progressSlider = find.semantics.byPredicate(
+        (node) => node.flagsCollection.isSlider,
+      );
+      expect(progressSlider, findsNothing);
       await tester.tapAt(const Offset(400, 300));
       await tester.pump(const Duration(milliseconds: 330));
       await tester.pump(const Duration(milliseconds: 260));
       await tester.pump();
+      expect(progressSlider, findsOne);
       await tester.tap(
         find.byKey(const Key('shared-reader-top-action-open-thread')),
       );
       await tester.pumpAndSettle();
+      expect(progressSlider, findsNothing);
       final sourceOtherChapter = NovelReadingProgress(
         novelId: _work,
         episodeId: _next,
@@ -186,6 +192,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 300));
       expect(repository.recent, _chapter);
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(const Duration(milliseconds: 330));
+      await tester.pumpAndSettle();
+      expect(progressSlider, findsOne);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

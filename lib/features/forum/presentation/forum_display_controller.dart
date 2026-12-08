@@ -48,12 +48,14 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
 
   final ForumDisplayArgs _args;
   int _requestGeneration = 0;
+  int? _pendingPage;
 
   @override
   FutureOr<ForumDisplayPageState> build() async {
     final scope = ref.watch(yamiboForumSourceScopeProvider);
     final repository = ref.watch(forumDisplayRepositoryProvider);
     _requestGeneration++;
+    _pendingPage = null;
     ref.onDispose(() => _requestGeneration++);
     return _loadQuery(
       ForumDisplayQuery.initial(fid: _args.fid).copyWithPage(_args.initialPage),
@@ -66,6 +68,7 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
     final scope = ref.read(yamiboForumSourceScopeProvider);
     final repository = ref.read(forumDisplayRepositoryProvider);
     final generation = ++_requestGeneration;
+    _pendingPage = null;
     final query =
         state.value?.query ?? ForumDisplayQuery.initial(fid: _args.fid);
     state = const AsyncLoading();
@@ -95,7 +98,7 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
       current.nextPageUrl,
       fallback: current.query.copyWithPage(current.currentPage + 1),
     );
-    await _replaceWithQuery(query, current: current);
+    await _replaceWithQuery(query, current: current, isPageChange: true);
   }
 
   Future<void> loadPreviousPage() async {
@@ -107,7 +110,7 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
       current.previousPageUrl,
       fallback: current.query.copyWithPage(current.currentPage - 1),
     );
-    await _replaceWithQuery(query, current: current);
+    await _replaceWithQuery(query, current: current, isPageChange: true);
   }
 
   Future<void> loadPageNumber(int page) async {
@@ -115,15 +118,17 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
       return;
     }
     final current = state.value;
+    // A distinct page target may supersede pagination, but not a filter change.
     if (current != null &&
-        (current.isLoadingMore ||
-            page == current.currentPage ||
-            (current.lastPage != null && page > current.lastPage!))) {
+        (page == current.currentPage ||
+            (current.lastPage != null && page > current.lastPage!) ||
+            (current.isLoadingMore &&
+                (_pendingPage == null || _pendingPage == page)))) {
       return;
     }
     final query = (current?.query ?? ForumDisplayQuery.initial(fid: _args.fid))
         .copyWithPage(page);
-    await _replaceWithQuery(query, current: current);
+    await _replaceWithQuery(query, current: current, isPageChange: true);
   }
 
   Future<void> openFilter(ForumDisplayFilterItem item) async {
@@ -150,10 +155,12 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
   Future<void> _replaceWithQuery(
     ForumDisplayQuery query, {
     required ForumDisplayPageState? current,
+    bool isPageChange = false,
   }) async {
     final scope = ref.read(yamiboForumSourceScopeProvider);
     final repository = ref.read(forumDisplayRepositoryProvider);
     final generation = ++_requestGeneration;
+    _pendingPage = isPageChange ? query.page : null;
     if (current == null) {
       state = const AsyncLoading();
     } else {
@@ -169,7 +176,10 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
         previous: current,
       ),
     );
-    if (_isCurrent(scope, generation)) state = next;
+    if (_isCurrent(scope, generation)) {
+      _pendingPage = null;
+      state = next;
+    }
   }
 
   Future<ForumDisplayPageState> _loadQuery(

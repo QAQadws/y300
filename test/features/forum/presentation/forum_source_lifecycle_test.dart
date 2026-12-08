@@ -148,11 +148,46 @@ void main() {
     await container.read(provider.future);
     final controller = container.read(provider.notifier);
     final pending = controller.loadPageNumber(2);
+    final duplicate = controller.loadPageNumber(2);
     await controller.loadPageNumber(3);
+    expect(repository.queries.map((query) => query.page), [1, 2, 3]);
+    expect(container.read(provider).requireValue.currentPage, 3);
     delayed.complete(_success(repository.queries[1], 'Late page 2'));
-    await pending;
+    await Future.wait([pending, duplicate]);
     expect(container.read(provider).requireValue.currentPage, 3);
     expect(container.read(provider).requireValue.title, 'Page 3');
+  });
+
+  test('a page jump cannot replace a pending filter change', () async {
+    final filtered = Completer<_DisplayResult>();
+    final repository = _DisplayRepository(
+      (query) => query.typeId == '5'
+          ? filtered.future
+          : Future.value(_success(query, 'Unfiltered')),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        yamiboForumSourceProfileProvider.overrideWithValue(
+          _profile('fixture', repository),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final provider = forumDisplayControllerProvider(
+      const ForumDisplayArgs(fid: '2'),
+    );
+    final subscription = container.listen(provider, (_, _) {});
+    addTearDown(subscription.close);
+    await container.read(provider.future);
+    final controller = container.read(provider.notifier);
+    final pending = controller.openForumDisplayUrl(
+      'forum.php?mod=forumdisplay&fid=2&typeid=5',
+    );
+    await controller.loadPageNumber(2);
+    expect(repository.queries.map((query) => query.page), [1, 1]);
+    filtered.complete(_success(repository.queries.last, 'Filtered'));
+    await pending;
+    expect(container.read(provider).requireValue.query.typeId, '5');
   });
 }
 

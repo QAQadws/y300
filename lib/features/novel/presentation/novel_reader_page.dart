@@ -522,8 +522,12 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
               ),
               builder: (context, panel) {
                 final visible = _overlayController.isMenuVisible;
-                return ExcludeSemantics(
-                  excluding: !visible || _readerSemanticsSuspendCount > 0,
+                // The Scaffold-hosted slider needs its own stable semantics
+                // boundary when the reader hands off to another route.
+                return Semantics(
+                  container: true,
+                  excludeSemantics:
+                      !visible || _readerSemanticsSuspendCount > 0,
                   child: IgnorePointer(
                     ignoring: !visible,
                     child: SizeTransition(
