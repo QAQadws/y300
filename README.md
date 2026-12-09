@@ -13,12 +13,13 @@ Y300 将论坛浏览、收藏同步、漫画管理和小说阅读整合在一个
 
 ## 功能
 
-- 浏览论坛、版块、帖子，支持登录、搜索、收藏、回复和发帖
-- 同步论坛收藏，并整理为漫画或小说书架
-- 漫画支持纵向、LTR、RTL 阅读，记录进度并提供章节下载
-- 小说支持滚动与分页阅读、主题排版、简繁转换和书签
-- 本地保存书架、历史、阅读状态、偏好设置与下载内容
-- 支持缓存管理、深色模式和应用内更新
+- **论坛**：浏览首页、版块和帖子，支持登录、搜索、标签、收藏、评分、投票、回复、发帖和编辑帖子；可在原生解析模式与网页模式间切换
+- **社区**：个人资料、每日签到、好友、日志阅读与发布、私信和提醒
+- **书架**：同步论坛收藏并整理为漫画或小说书架，支持分类、筛选、批量操作和更新检查
+- **漫画**：纵向、LTR、RTL 阅读，记录进度，按章节下载为 CBZ
+- **小说**：滚动与分页阅读、主题排版、导入本地字体、简繁转换、书签和章内搜索
+- **本地数据**：书架、浏览记录、阅读状态、偏好和下载内容保存在设备上，支持本地备份与恢复
+- **其他**：可自定义底部导航与界面风格、深色模式、简体/繁体界面、识别剪贴板中的论坛链接、缓存管理和应用内更新
 
 ## 下载
 
@@ -32,7 +33,7 @@ y300-v<version>-android-arm64-v8a-release.apk
 
 ## 本地开发
 
-环境要求：Flutter 3.47.7（自带 Dart 3.13.5，与 CI 一致）、JDK 17 和 Android SDK。Dart 使用该 Flutter SDK 自带版本；具体 SDK 兼容范围以 [`pubspec.yaml`](./pubspec.yaml) 为准。
+环境要求：Flutter 3.47.7（自带 Dart 3.13.5，与 CI 一致）、JDK 17 和 Android SDK。Dart 使用该 Flutter SDK 自带版本；具体 SDK 兼容范围以 [`pubspec.yaml`](./pubspec.yaml) 为准
 
 ```bash
 git clone https://github.com/QAQadws/y300.git
@@ -45,18 +46,37 @@ flutter run
 
 ```bash
 dart format <本次修改的Dart文件>
-flutter test
 flutter analyze
+flutter test
 flutter build apk --release --target-platform android-arm64
 ```
 
+本地包在各自目录中检查。纯 Dart 包先执行 `dart pub get`，再运行 `dart analyze --fatal-infos` 和 `dart test`；`packages/forum_content_renderer` 及其 `example` 是 Flutter 包，使用 `flutter pub get`、`flutter analyze` 和 `flutter test`
+
+修改 `lib/l10n/*.arb` 后运行 `flutter gen-l10n`，并检查 `l10n_untranslated.json`
+
 公开分发前请配置自己的 release keystore，不要提交签名文件、密码、账号凭据或包含认证信息的日志
+
+## 项目结构
+
+| 路径 | 说明 |
+|---|---|
+| `lib/app` | 应用级装配：路由、主题、启动与存储统计 |
+| `lib/core` | 网络、SQLite、偏好等基础设施 |
+| `lib/features` | 按业务拆分的功能模块 |
+| `lib/shared` | 跨模块复用的 UI |
+| `lib/l10n` | 简体/繁体中文 ARB 文案 |
+| `packages/yamibo_forum_client` | 论坛协议客户端（纯 Dart） |
+| `packages/forum_content_renderer` | HTML 正文准备与渲染（Flutter） |
+| `packages/forum_markup_core`、`content_title_core`、`continuous_image_geometry`、`html_pagination_core` | 编辑器语法、标题解析、图片布局与 HTML 分页等纯算法（纯 Dart） |
+| `test/architecture` | 模块与包边界守护测试 |
+| `doc/architecture` | 模块架构地图与阅读渲染、测试约束 |
+
+贡献者请先阅读 [AGENTS.md](./AGENTS.md)；模块职责与跨模块流转见 [lib 架构地图](./doc/architecture/lib架构地图.md)，阅读器与渲染约束见 [阅读渲染与测试约束](./doc/architecture/阅读渲染与测试约束.md)
 
 ## CI
 
-面向 `main` 的 PR、`main` push 和手动运行会触发 `.github/workflows/ci.yml`。一个 Job 使用 Flutter 3.47.7 和 Ubuntu 24.04，执行 App 与协议包的静态分析和全部测试；依赖来源沿用现有锁文件的镜像配置。测试样本随仓库提交，不依赖本地 `docs/html` 或签名资料。
-
-原有 `Android arm64 release` 手动 APK 构建入口保持独立，同样固定 Flutter 3.47.7。CI 只执行检查，GitHub 与 Gitee Release 由维护者手动创建。
+面向 `main` 的 PR、`main` push 和手动运行会触发 [`ci.yml`](./.github/workflows/ci.yml)。单个 Job 使用 Flutter 3.47.7 和 Ubuntu 24.04，对 App 和 `packages/` 下的全部本地包执行静态分析与测试，并对带示例的本地包运行示例或示例测试；依赖来源沿用锁文件中的镜像配置。测试样本随仓库提交，不依赖本地 `docs/html` 或签名资料
 
 ## 设计参考
 

@@ -4,15 +4,16 @@
 
 ## 项目与架构
 
-Y300 是面向 Yamibo 论坛的 Flutter/Dart 客户端。主壳默认显示论坛、收藏、漫画、小说、记录和更多，博客与消息可在导航设置中启用。业务数据、阅读状态、偏好、下载和可再生缓存分别由 SQLite、SharedPreferences 和文件系统按现有职责管理。
+Y300 是面向 Yamibo 论坛的 Flutter/Dart 客户端。主壳默认显示论坛、收藏、漫画、小说、记录和更多，日志与消息可在导航设置中启用。业务数据、阅读状态、偏好、下载和可再生缓存分别由 SQLite、SharedPreferences 和文件系统按现有职责管理。
 
-修改 `lib/` 前，查阅 [lib 架构地图](.codex/context/lib架构地图.md) 中目标模块的职责。涉及跨 feature、论坛协议、持久化、缓存、阅读器或编辑器时，一并查阅相关的跨模块流转。涉及小说分页与恢复、HTML 或图片渲染、相关共享包及测试样本时，查阅 [阅读渲染与测试约束](.codex/context/阅读渲染与测试约束.md) 中适用的章节。
+修改 `lib/` 或 `packages/` 前，查阅 [lib 架构地图](doc/architecture/lib架构地图.md) 中目标模块的职责。涉及跨 feature、论坛协议、持久化、缓存、阅读器或编辑器时，一并查阅相关的跨模块流转。涉及小说分页与恢复、HTML 或图片渲染、相关共享包及测试样本时，查阅 [阅读渲染与测试约束](doc/architecture/阅读渲染与测试约束.md) 中适用的章节。
 
-- 依赖方向优先保持 `presentation -> domain <- data`。跨 feature 调用使用公开 contract、service、adapter、bus 或 use case。
+- 依赖方向优先保持 `presentation -> domain <- data`。跨 feature 调用使用公开 contract、service、adapter、bus 或 use case；消费 `packages/` 本地包统一经公开入口，不导入包内 `src/`。
 - Yamibo 远端协议集中在 `packages/yamibo_forum_client`。应用统一通过 `yamiboForumClientProvider` 提供的 `YamiboForumClient` 访问读取、写命令、认证及受保护图片资源。
 - `YamiboHttpGateway` 是唯一共享 Host 传输，负责 Cookie、`YamiboSessionStore`、Discuz formhash、WAF、取消、日志及单次重放。WebView 重定向 resolver 是 App 侧例外。document/snapshot 缓存和表情目录存储使用现有 Host adapter。
 - 写命令只有收到 `applied` 才能按成功更新已确认的业务数据或提示成功。草稿、待确认状态和失败反馈按各自的流程处理。`outcomeUnknown` 禁止自动重发和展示服务器原始载荷。
 - 阅读、同步与缓存保持现有的取消、single-flight、generation/owner 隔离及失败恢复机制，防止迟到结果覆盖当前状态。
+- 新增或调整 SQLite 表与持久化偏好时，经 `AppDatabase` 唯一升级链和 `core/preferences` 统一声明，并同步核对 `LocalBackupPolicy` 的白名单、恢复清空表及排除规则，不把凭据、可再生缓存或设备路径纳入备份。
 - 小说作者帖子正文固定通过 `threadAuthorPosts` 使用 `viewthread version=1`。
 
 ## 实现与 UI 迭代
@@ -25,13 +26,13 @@ Y300 是面向 Yamibo 论坛的 Flutter/Dart 客户端。主壳默认显示论�
 
 ## 验证
 
-- Flutter 应用及 Flutter 包的代码改动运行 `flutter analyze` 和相关 `flutter test`。纯 Dart 包在对应包目录运行 `dart analyze` 和相关 `dart test`。涉及 App 与包之间的契约时，在受影响的两侧验证。
-- 需要访问沙箱外 Flutter/Dart SDK 或缓存时，按当前权限配置使用 `require_escalated` 申请执行。用户明确安排自行运行时，按其提供的结果处理，并在交付中区分验证来源。
+- Flutter 应用及 Flutter 包（含 `packages/forum_content_renderer` 及其 `example`）的代码改动运行 `flutter analyze` 和相关 `flutter test`。纯 Dart 包在对应包目录运行 `dart analyze --fatal-infos` 和相关 `dart test`。涉及 App 与包之间的契约或模块边界时，在受影响的两侧验证并运行 `test/architecture/` 下的对应边界测试。
+- 需要访问沙箱外 Flutter/Dart SDK 或缓存时，按当前环境权限配置申请提权执行。用户明确安排自行运行时，按其提供的结果处理，并在交付中区分验证来源。
 - 纯文档或静态样稿按交付内容检查链接、格式或显示效果。交付时说明已验证的范围和未能完成的验证。
 
 ## 界面文字与国际化
 
-- 应用新增用户可见文案时，标题、按钮、菜单、tooltip、Semantics、SnackBar、错误提示、确认框及空状态均补齐所有支持语言的 ARB。
+- 应用新增用户可见文案时，标题、按钮、菜单、tooltip、Semantics、SnackBar、错误提示、确认框及空状态均补齐 `lib/l10n/` 下所有支持语言的 ARB。
 - Presentation 层通过 `AppLocalizations` 获取显示文字。domain、data、repository、controller 和业务模型不得硬编码 UI 文案。
 - 修改 ARB 后执行 `flutter gen-l10n`，核对生成文件和未翻译报告。测试期望文字优先从 `AppLocalizations` 获取。
 - 服务器正文、用户名、URL、协议字段和 parser 判断字符串保留原有业务或协议语义。
