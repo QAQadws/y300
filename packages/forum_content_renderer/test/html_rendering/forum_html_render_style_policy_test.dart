@@ -320,6 +320,129 @@ void main() {
       expect(result, contains('</i> 正文'));
     },
   );
+
+  test(
+    'styles locked notices and unlocked showhide blocks as borderless tonal cards across light and dark themes',
+    () {
+      final options = renderTestOptions.copyWith(paragraphSpacing: 16);
+      final lightPolicy = _policy(options);
+      const darkTheme = ForumHtmlThemeContext(
+        brightness: ForumHtmlBrightness.dark,
+        surface: Color(0xFF19222D),
+        foreground: Color(0xFFEAF0F7),
+        link: Color(0xFFAFC8E6),
+        quoteSurface: Color(0xFF1D2733),
+        quoteForeground: Color(0xFFEAF0F7),
+        codeSurface: Color(0xFF222E3D),
+        codeForeground: Color(0xFFEAF0F7),
+      );
+      final darkPolicy = ForumHtmlRenderStylePolicy(options, theme: darkTheme);
+      final fragment = html_parser.parseFragment(
+        '<div class="locked">隐藏提示<a href="forum.php?mod=post&amp;action=reply">回复</a></div>'
+        '<span class="locked">内联不匹配</span>'
+        '<div class="showhide"><h4>本帖隐藏的内容</h4><p>解锁正文</p></div>'
+        '<h4 id="standalone">普通标题</h4>',
+      );
+
+      final locked = fragment.querySelector('div.locked')!;
+      final inlineLocked = fragment.querySelector('span.locked')!;
+      final showHide = fragment.querySelector('div.showhide')!;
+      final showHideTitle = fragment.querySelector('div.showhide > h4')!;
+      final standaloneH4 = fragment.querySelector('#standalone')!;
+
+      final lightLocked = lightPolicy.customStylesFor(locked)!;
+      final darkLocked = darkPolicy.customStylesFor(locked)!;
+      expect(lightLocked['background-color'], isNot('#FFFFFF'));
+      expect(lightLocked['color'], '#332211');
+      expect(lightLocked.containsKey('border'), isFalse);
+      expect(lightLocked['border-radius'], '10px');
+      expect(lightLocked['padding'], '10px 12px');
+      expect(lightLocked['margin'], '0 0 16.0px');
+
+      expect(darkLocked['background-color'], isNot('#19222D'));
+      expect(
+        darkLocked['background-color'],
+        isNot(lightLocked['background-color']),
+      );
+      expect(darkLocked['color'], '#EAF0F7');
+      expect(darkLocked.containsKey('border'), isFalse);
+
+      expect(lightPolicy.customStylesFor(inlineLocked), isNull);
+
+      final lightShowHide = lightPolicy.customStylesFor(showHide)!;
+      final darkShowHide = darkPolicy.customStylesFor(showHide)!;
+      expect(lightShowHide.containsKey('border'), isFalse);
+      expect(darkShowHide.containsKey('border'), isFalse);
+      expect(
+        lightShowHide['background-color'],
+        isNot(lightLocked['background-color']),
+      );
+      expect(
+        darkShowHide['background-color'],
+        isNot(darkLocked['background-color']),
+      );
+
+      final titleStyles = lightPolicy.customStylesFor(showHideTitle)!;
+      expect(titleStyles['font-size'], '0.85em');
+      expect(titleStyles.containsKey('border-bottom'), isFalse);
+      expect(titleStyles['color'], startsWith('#'));
+      expect(lightPolicy.customStylesFor(standaloneH4), isNull);
+    },
+  );
+
+  testWidgets(
+    'renders locked and showhide blocks including nested collapse without errors',
+    (tester) async {
+      final tappedUrls = <String>[];
+      const html =
+          '<div class="locked">用户，如果您要查看本帖隐藏内容请'
+          '<a href="forum.php?mod=post&amp;action=reply&amp;fid=33&amp;tid=580007&amp;mobile=2">回复</a></div>'
+          '<div class="showhide"><h4>本帖隐藏的内容</h4><p>解锁后的隐藏正文</p></div>'
+          '<div class="showcollapse_box showcollapse_active">'
+          '<div class="showcollapse_title">推理步骤</div>'
+          '<div class="showcollapse_content">'
+          '<div class="locked">折叠内隐藏提示<a href="forum.php?mod=post&amp;action=reply&amp;fid=33&amp;tid=580007">回复</a></div>'
+          '</div></div>';
+      final document = prepareRenderTestDocument(html);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ForumHtmlRenderer(
+                preparedDocument: document,
+                theme: forumHtmlTestTheme,
+                options: renderTestOptions,
+                labels: renderTestLabels,
+                linkBaseUri: Uri.parse('https://bbs.yamibo.com/'),
+                buildAsync: false,
+                callbacks: ForumHtmlRenderCallbacks(
+                  onTapUrl: (url) {
+                    tappedUrls.add(url);
+                    return true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('如果您要查看本帖隐藏内容请', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('本帖隐藏的内容', findRichText: true), findsOneWidget);
+      expect(find.text('解锁后的隐藏正文', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('折叠内隐藏提示', findRichText: true),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      expect(tappedUrls, isEmpty);
+    },
+  );
 }
 
 const _theme = ForumHtmlThemeContext(

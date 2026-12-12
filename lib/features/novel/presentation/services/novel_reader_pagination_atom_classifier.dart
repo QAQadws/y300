@@ -123,7 +123,8 @@ final class NovelReaderPaginationAtomClassifier {
     }
     if (_contains(
       fragment,
-      'audio,canvas,details,embed,fieldset,iframe,object,pre,code,sub,sup,video',
+      'audio,canvas,details,embed,fieldset,iframe,object,pre,code,sub,sup,video,'
+      'div.locked,p.locked,blockquote.locked,section.locked',
     )) {
       return _classified(
         atom,

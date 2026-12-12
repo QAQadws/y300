@@ -5,6 +5,7 @@ import '../helpers/discuz_font_size_policy.dart';
 import '../models/forum_html_content_layout.dart';
 import '../models/forum_html_render_options.dart';
 import 'theme/css_inline_style_declarations.dart';
+import 'theme/forum_html_hidden_block_surface.dart';
 import 'theme/forum_html_theme_context.dart';
 
 enum ForumHtmlBlockSpacingMode { paragraphLikeDivs, discuzLineDivs }
@@ -57,6 +58,36 @@ class ForumHtmlRenderStylePolicy {
     if (isForumCollapseElement(element) ||
         isForumCollapseGatherElement(element)) {
       return {'display': 'none'};
+    }
+    if (_isHiddenNoticeSurface(element)) {
+      return {
+        'background-color': _toCssHex(
+          ForumHtmlHiddenBlockSurface.locked(theme),
+        ),
+        'color': _toCssHex(theme.foreground),
+        'border-radius': '10px',
+        'padding': '10px 12px',
+        'margin': _paragraphMargin(element),
+      };
+    }
+    if (_isHiddenContentSurface(element)) {
+      return {
+        'background-color': _toCssHex(
+          ForumHtmlHiddenBlockSurface.showHide(theme),
+        ),
+        'color': _toCssHex(theme.foreground),
+        'border-radius': '10px',
+        'padding': '10px 12px',
+        'margin': _paragraphMargin(element),
+      };
+    }
+    if (_isHiddenContentTitle(element)) {
+      return {
+        'margin': '0 0 6px',
+        'font-size': '0.85em',
+        'font-weight': '600',
+        'color': _toCssHex(ForumHtmlHiddenBlockSurface.showHideTitle(theme)),
+      };
     }
     if (_isQuoteSurface(element)) {
       return {
@@ -217,6 +248,32 @@ class ForumHtmlRenderStylePolicy {
         tagName == 'blockquote' ||
         (tagName == 'div' &&
             blockSpacingMode == ForumHtmlBlockSpacingMode.paragraphLikeDivs);
+  }
+
+  bool _isHiddenNoticeSurface(html_dom.Element element) {
+    return _isHiddenSurfaceContainer(element) &&
+        element.classes.contains('locked');
+  }
+
+  bool _isHiddenContentSurface(html_dom.Element element) {
+    return _isHiddenSurfaceContainer(element) &&
+        element.classes.contains('showhide');
+  }
+
+  bool _isHiddenContentTitle(html_dom.Element element) {
+    if (element.localName?.toLowerCase() != 'h4') {
+      return false;
+    }
+    final parent = element.parent;
+    return parent != null && _isHiddenContentSurface(parent);
+  }
+
+  bool _isHiddenSurfaceContainer(html_dom.Element element) {
+    final tagName = element.localName?.toLowerCase();
+    return tagName == 'div' ||
+        tagName == 'p' ||
+        tagName == 'blockquote' ||
+        tagName == 'section';
   }
 
   bool _isQuoteSurface(html_dom.Element element) {

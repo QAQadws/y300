@@ -448,9 +448,9 @@ class _NovelReaderHtmlPagedSurfaceState
                 ),
                 themeSignature: widget.theme.signature,
                 imageDimensionRevision: prepared.imageDimensionRevision,
-                // Reader font precedence changes glyph metrics and line wrapping.
-                // Old persisted page indexes must use the reflow restore path.
-                rendererRevision: 22,
+                // Reader font precedence and hidden-block box chrome change
+                // layout metrics. Old persisted page indexes must use reflow.
+                rendererRevision: 23,
                 topChromeInsetPx: NovelReaderPaginationKey.logicalPixels(
                   topChromeInset,
                 ),

@@ -7190,6 +7190,205 @@ void main() {
         expect(repository.queryHistory, hasLength(1));
       },
     );
+
+    testWidgets(
+      'tapping locked-block reply link opens native reply composer for current thread only',
+      (tester) async {
+        final webViewDriver = _FakeForumWebViewDriver();
+        final repository = _FakeThreadRepository((tid, page) async {
+          return ApiSuccess(
+            ThreadDetailData(
+              tid: tid,
+              fid: '33',
+              subject: '隐藏内容测试',
+              author: 'alice',
+              replies: 0,
+              views: 1,
+              currentPage: page,
+              perPage: 20,
+              posts: <ThreadPost>[
+                ThreadPost(
+                  pid: '101',
+                  author: 'alice',
+                  authorId: '1',
+                  message:
+                      '<div class="locked">测试用户，如果您要查看本帖隐藏内容请'
+                      '<a href="forum.php?mod=post&amp;action=reply&amp;fid=33&amp;tid=100&amp;mobile=2">回复</a></div>'
+                      '<p><a href="forum.php?mod=post&amp;action=reply&amp;fid=33&amp;tid=999&amp;mobile=2">他帖回复</a></p>',
+                  number: 1,
+                  isFirst: true,
+                  dateline: 'today',
+                ),
+              ],
+            ),
+          );
+        });
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            repository,
+            forumWebViewDriverFactory: () => webViewDriver,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final htmlWidget = tester.widget<HtmlWidget>(
+          find.descendant(
+            of: find.byKey(const Key('thread-post-body-101')),
+            matching: find.byType(HtmlWidget),
+          ),
+        );
+
+        await htmlWidget.onTapUrl!(
+          'https://bbs.yamibo.com/forum.php?mod=post&action=reply&fid=33&tid=100&mobile=2',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('reply-composer-quill-editor')),
+          findsOneWidget,
+        );
+        expect(find.byType(ForumWebViewPage), findsNothing);
+
+        Navigator.of(
+          tester.element(find.byKey(const Key('reply-composer-quill-editor'))),
+        ).pop();
+        await tester.pumpAndSettle();
+
+        await htmlWidget.onTapUrl!(
+          'https://bbs.yamibo.com/forum.php?mod=post&action=reply&fid=33&tid=999&mobile=2',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ForumWebViewPage), findsOneWidget);
+        expect(
+          webViewDriver.bootstrapConfig?.initialUri,
+          Uri.parse(
+            'https://bbs.yamibo.com/forum.php?mod=post&action=reply&fid=33&tid=999&mobile=2',
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'locked-block reply link falls back when quote-replying or when fid mismatches',
+      (tester) async {
+        final webViewDriver = _FakeForumWebViewDriver();
+        final repository = _FakeThreadRepository((tid, page) async {
+          return ApiSuccess(
+            ThreadDetailData(
+              tid: tid,
+              fid: '33',
+              subject: '引用与版块不匹配测试',
+              author: 'alice',
+              replies: 0,
+              views: 1,
+              currentPage: page,
+              perPage: 20,
+              posts: <ThreadPost>[
+                ThreadPost(
+                  pid: '101',
+                  author: 'alice',
+                  authorId: '1',
+                  message:
+                      '<div class="locked">如果您要查看本帖隐藏内容请'
+                      '<a href="forum.php?mod=post&amp;action=reply&amp;fid=33&amp;tid=100&amp;repquote=101&amp;mobile=2">回复</a></div>',
+                  number: 1,
+                  isFirst: true,
+                  dateline: 'today',
+                ),
+              ],
+            ),
+          );
+        });
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            repository,
+            forumWebViewDriverFactory: () => webViewDriver,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final htmlWidget = tester.widget<HtmlWidget>(
+          find.descendant(
+            of: find.byKey(const Key('thread-post-body-101')),
+            matching: find.byType(HtmlWidget),
+          ),
+        );
+
+        await htmlWidget.onTapUrl!(
+          'https://bbs.yamibo.com/forum.php?mod=post&action=reply&fid=33&tid=100&repquote=101&mobile=2',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('reply-composer-quill-editor')),
+          findsNothing,
+        );
+        expect(find.byType(ForumWebViewPage), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'locked-block reply link falls back instead of swallowing taps when current fid is empty or url is a submit action',
+      (tester) async {
+        final webViewDriver = _FakeForumWebViewDriver();
+        final repository = _FakeThreadRepository((tid, page) async {
+          return ApiSuccess(
+            ThreadDetailData(
+              tid: tid,
+              fid: '',
+              subject: '无版块ID测试',
+              author: 'alice',
+              replies: 0,
+              views: 1,
+              currentPage: page,
+              perPage: 20,
+              posts: <ThreadPost>[
+                ThreadPost(
+                  pid: '101',
+                  author: 'alice',
+                  authorId: '1',
+                  message:
+                      '<div class="locked">如果您要查看本帖隐藏内容请'
+                      '<a href="forum.php?mod=post&amp;action=reply&amp;tid=100&amp;mobile=2">回复</a></div>',
+                  number: 1,
+                  isFirst: true,
+                  dateline: 'today',
+                ),
+              ],
+            ),
+          );
+        });
+
+        await tester.pumpWidget(
+          _buildTestApp(
+            repository,
+            forumWebViewDriverFactory: () => webViewDriver,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final htmlWidget = tester.widget<HtmlWidget>(
+          find.descendant(
+            of: find.byKey(const Key('thread-post-body-101')),
+            matching: find.byType(HtmlWidget),
+          ),
+        );
+
+        await htmlWidget.onTapUrl!(
+          'https://bbs.yamibo.com/forum.php?mod=post&action=reply&tid=100&mobile=2',
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('reply-composer-quill-editor')),
+          findsNothing,
+        );
+        expect(find.byType(ForumWebViewPage), findsOneWidget);
+      },
+    );
   });
 }
 

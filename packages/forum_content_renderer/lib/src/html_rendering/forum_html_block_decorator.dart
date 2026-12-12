@@ -44,7 +44,9 @@ abstract final class ForumHtmlBlockDecorationPolicy {
       _atomic.contains(element.localName) ||
       element.classes.contains('showcollapse') ||
       (_paragraphs.contains(element.localName) &&
-          _boxStyle.hasMatch(element.attributes['style'] ?? ''));
+          (element.classes.contains('locked') ||
+              element.classes.contains('showhide') ||
+              _boxStyle.hasMatch(element.attributes['style'] ?? '')));
 
   static bool hasAtomicAncestor(dom.Element element) {
     for (var parent = element.parent; parent != null; parent = parent.parent) {

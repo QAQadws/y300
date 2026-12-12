@@ -75,6 +75,45 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('groups locked and multi-paragraph showhide blocks atomically', (
+    tester,
+  ) async {
+    const hiddenHtml =
+        '<div class="locked">隐藏提示<a href="https://bbs.yamibo.com/">回复</a></div>'
+        '<div class="showhide"><h4>本帖隐藏的内容</h4><p>隐藏段甲</p><p>隐藏段乙</p></div>';
+    final hiddenDoc = prepareRenderTestDocument(hiddenHtml);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ForumHtmlRenderer(
+              preparedDocument: hiddenDoc,
+              theme: forumHtmlTestTheme,
+              options: renderTestOptions,
+              labels: renderTestLabels,
+              buildAsync: false,
+              blockDecorator: (_, child) => _Marker(child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(_Marker), findsNWidgets(2));
+    for (final element in find.byType(_Marker).evaluate()) {
+      expect(
+        find.descendant(
+          of: find.byWidget(element.widget),
+          matching: find.byType(_Marker),
+        ),
+        findsNothing,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _Marker extends StatelessWidget {

@@ -8,6 +8,7 @@ import 'css_inline_style_declarations.dart';
 import 'forum_html_background_tone_resolver.dart';
 import 'forum_html_author_color_style.dart';
 import 'forum_html_color_adaptation_policy.dart';
+import 'forum_html_hidden_block_surface.dart';
 import 'forum_html_resolved_color_state.dart';
 import 'forum_html_theme_adaptation_result.dart';
 import 'forum_html_theme_context.dart';
@@ -106,9 +107,12 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
     required _MutableThemeAdaptationStats stats,
     required bool hasQuoteAncestor,
   }) {
+    final isHiddenSurface = _isHiddenSurface(element);
     final isQuoteSurface =
-        element.classes.contains('quote') ||
-        (element.localName?.toLowerCase() == 'blockquote' && !hasQuoteAncestor);
+        !isHiddenSurface &&
+        (element.classes.contains('quote') ||
+            (element.localName?.toLowerCase() == 'blockquote' &&
+                !hasQuoteAncestor));
     var current = parent;
     try {
       current = _adaptElement(
@@ -117,6 +121,7 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
         theme: theme,
         policy: policy,
         stats: stats,
+        isHiddenSurface: isHiddenSurface,
         isQuoteSurface: isQuoteSurface,
       );
     } catch (_) {
@@ -125,13 +130,19 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
       final role = _semanticRole(
         element,
         parent.resolved.semanticRole,
+        isHiddenSurface: isHiddenSurface,
         isQuoteSurface: isQuoteSurface,
       );
       current = _TraversalColorState(
         resolved: ForumHtmlResolvedColorState(
           effectiveForeground: _semanticForeground(role, theme),
           effectiveBackground:
-              _ownedSurface(element, theme, isQuoteSurface: isQuoteSurface) ??
+              _ownedSurface(
+                element,
+                theme,
+                isHiddenSurface: isHiddenSurface,
+                isQuoteSurface: isQuoteSurface,
+              ) ??
               parent.resolved.effectiveBackground,
           semanticRole: role,
         ),
@@ -160,18 +171,21 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
     required ForumHtmlThemeContext theme,
     required ForumHtmlColorAdaptationPolicy policy,
     required _MutableThemeAdaptationStats stats,
+    required bool isHiddenSurface,
     required bool isQuoteSurface,
   }) {
     final author = _colorParser.parseOwn(element);
     final role = _semanticRole(
       element,
       parent.resolved.semanticRole,
+      isHiddenSurface: isHiddenSurface,
       isQuoteSurface: isQuoteSurface,
     );
     final semanticForeground = _semanticForeground(role, theme);
     final ownedSurface = _ownedSurface(
       element,
       theme,
+      isHiddenSurface: isHiddenSurface,
       isQuoteSurface: isQuoteSurface,
     );
     final hasForegroundDeclaration =
@@ -393,10 +407,14 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
   ForumHtmlSemanticColorRole _semanticRole(
     html_dom.Element element,
     ForumHtmlSemanticColorRole parent, {
+    required bool isHiddenSurface,
     required bool isQuoteSurface,
   }) {
     if (element.classes.contains('pstatus')) {
       return ForumHtmlSemanticColorRole.editStatus;
+    }
+    if (isHiddenSurface) {
+      return ForumHtmlSemanticColorRole.body;
     }
     if (_isCodeLike(element)) {
       return ForumHtmlSemanticColorRole.code;
@@ -431,8 +449,14 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
   Color? _ownedSurface(
     html_dom.Element element,
     ForumHtmlThemeContext theme, {
+    required bool isHiddenSurface,
     required bool isQuoteSurface,
   }) {
+    if (isHiddenSurface) {
+      return element.classes.contains('locked')
+          ? ForumHtmlHiddenBlockSurface.locked(theme)
+          : ForumHtmlHiddenBlockSurface.showHide(theme);
+    }
     if (isQuoteSurface) {
       return theme.quoteSurface;
     }
@@ -440,6 +464,16 @@ final class DefaultForumHtmlThemeAdapter implements ForumHtmlThemeAdapter {
       return theme.codeSurface;
     }
     return null;
+  }
+
+  bool _isHiddenSurface(html_dom.Element element) {
+    final tagName = element.localName?.toLowerCase();
+    return (tagName == 'div' ||
+            tagName == 'p' ||
+            tagName == 'blockquote' ||
+            tagName == 'section') &&
+        (element.classes.contains('locked') ||
+            element.classes.contains('showhide'));
   }
 
   bool _hasNonWhitespaceText(html_dom.Element element) {

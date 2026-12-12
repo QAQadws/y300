@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:y300/app/localization/app_server_content_conversion_provider.dart';
 import 'package:y300/app/theme/app_theme.dart';
 import 'package:y300/core/config/app_config.dart';
+import 'package:y300/core/network/site_url_resolver.dart';
 import 'package:y300/core/network/yamibo_forum_transport_providers.dart';
 import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
 import 'package:y300/features/composer_shared/domain/models/composer_kind.dart';
@@ -102,6 +103,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
       ThreadHistoryCommitGuard();
   bool _didReportHistoryDuplicate = false;
   bool _postActionActive = false;
+  bool _replyComposerActive = false;
   final _postRouteSession = ThreadPostNavigationSession();
   final _selectionRouteSession = ThreadPostNavigationSession();
   ThreadInlineSelectionTarget? _inlineSelectionTarget;
@@ -937,27 +939,35 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     ThreadDetailArgs args,
     ThreadDetailPageState state,
   ) async {
+    if (_replyComposerActive || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
     _exitInlineSelection();
     final fid = state.fid.trim();
     final tid = state.tid.trim();
     if (fid.isEmpty || tid.isEmpty) {
       return;
     }
-    final result = await Navigator.of(context).push<ReplyComposerResult>(
-      MaterialPageRoute<ReplyComposerResult>(
-        builder: (_) => ReplyComposerPage(
-          args: ReplyComposerArgs(
-            target: ReplyTarget.thread(
-              fid: fid,
-              tid: tid,
-              sourceUri: Uri.tryParse(_threadUrlForCopy(state)),
+    _replyComposerActive = true;
+    try {
+      final result = await Navigator.of(context).push<ReplyComposerResult>(
+        MaterialPageRoute<ReplyComposerResult>(
+          builder: (_) => ReplyComposerPage(
+            args: ReplyComposerArgs(
+              target: ReplyTarget.thread(
+                fid: fid,
+                tid: tid,
+                sourceUri: Uri.tryParse(_threadUrlForCopy(state)),
+              ),
+              title: state.subject,
             ),
-            title: state.subject,
           ),
         ),
-      ),
-    );
-    await _handleReplyComposerResult(args, result);
+      );
+      await _handleReplyComposerResult(args, result);
+    } finally {
+      _replyComposerActive = false;
+    }
   }
 
   Future<void> _handleReplyComposerResult(
@@ -1201,7 +1211,68 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
 
   void _openForumLink(String url) {
     if (_selectionBlocksNavigationTap) return;
+    final args = ThreadDetailArgs(
+      tid: widget.tid,
+      subject: widget.subject,
+      initialPage: widget.initialPage,
+      targetPid: widget.targetPid,
+      initialHandoff: widget.initialHandoff,
+    );
+    final state = ref.read(threadDetailControllerProvider(args)).value;
+    if (state != null &&
+        state.supports(ThreadDetailCapability.replyAction) &&
+        _isCurrentThreadReplyLink(
+          url,
+          currentTid: state.tid,
+          currentFid: state.fid,
+        )) {
+      unawaited(_openThreadReplyComposer(args, state));
+      return;
+    }
     _postNavigation.openLink(url);
+  }
+
+  bool _isCurrentThreadReplyLink(
+    String url, {
+    required String currentTid,
+    required String currentFid,
+  }) {
+    final expectedTid = currentTid.trim();
+    final expectedFid = currentFid.trim();
+    if (expectedTid.isEmpty || expectedFid.isEmpty) return false;
+    final normalized = const SiteUrlResolver().resolve(url);
+    if (normalized == null) return false;
+    final uri = Uri.tryParse(normalized);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.userInfo.isNotEmpty ||
+        (uri.hasPort && uri.port != (uri.scheme == 'https' ? 443 : 80))) {
+      return false;
+    }
+    final siteHost = Uri.parse(AppConfig.siteBaseUrl).host.toLowerCase();
+    if (uri.host.toLowerCase() != siteHost || uri.path != '/forum.php') {
+      return false;
+    }
+    if (uri.queryParametersAll.values.any((values) => values.length != 1)) {
+      return false;
+    }
+    final query = uri.queryParameters;
+    if (query['mod'] != 'post' || query['action'] != 'reply') return false;
+    if (query.keys.any((key) {
+      final lower = key.toLowerCase();
+      return lower == 'formhash' || lower.endsWith('submit');
+    })) {
+      return false;
+    }
+    if ((query['repquote']?.trim().isNotEmpty ?? false) ||
+        (query['reppost']?.trim().isNotEmpty ?? false)) {
+      return false;
+    }
+    final tid = query['tid']?.trim() ?? '';
+    if (tid.isEmpty || tid != expectedTid) return false;
+    final fid = query['fid']?.trim() ?? '';
+    if (fid.isNotEmpty && fid != expectedFid) return false;
+    return true;
   }
 
   Future<void> _copyUrl(String label, String url) =>
