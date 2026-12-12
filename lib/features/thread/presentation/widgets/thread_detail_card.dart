@@ -16,6 +16,10 @@ class _ThreadPostCardHeaderEntry extends StatelessWidget {
     this.defaultBodyChunkOrdinal,
     required this.onOpenAuthorProfile,
     required this.onOpenPostActions,
+    this.inlineSelectionTarget,
+    this.onExitInlineSelection,
+    this.isSelectionCurrent,
+    this.clipboardTextWriter,
   });
 
   final ThreadPost sourcePost;
@@ -28,19 +32,27 @@ class _ThreadPostCardHeaderEntry extends StatelessWidget {
   final int? defaultBodyChunkOrdinal;
   final ValueChanged<ThreadPost> onOpenAuthorProfile;
   final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
+  final ThreadInlineSelectionTarget? inlineSelectionTarget;
+  final VoidCallback? onExitInlineSelection;
+  final bool Function()? isSelectionCurrent;
+  final ClipboardTextWriter? clipboardTextWriter;
 
   @override
   Widget build(BuildContext context) {
     final post = displayPost;
+    final isSelectingTitle =
+        inlineSelectionTarget?.matchesTitle(sourcePost.pid) == true;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: () => onOpenPostActions(
-        ThreadPostActionTrigger(
-          post: sourcePost,
-          zone: ThreadPostSelectionZone.body,
-          chunkOrdinal: defaultBodyChunkOrdinal,
-        ),
-      ),
+      onLongPress: isSelectingTitle
+          ? null
+          : () => onOpenPostActions(
+              ThreadPostActionTrigger(
+                post: sourcePost,
+                zone: ThreadPostSelectionZone.body,
+                chunkOrdinal: defaultBodyChunkOrdinal,
+              ),
+            ),
       child: Container(
         key: Key('thread-post-card-${post.pid}'),
         padding: const EdgeInsets.fromLTRB(
@@ -58,9 +70,35 @@ class _ThreadPostCardHeaderEntry extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (post.isFirst) ...[
-              _FirstPostThreadSummary(
-                subject: displaySubject,
-                palette: palette,
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPressStart: isSelectingTitle
+                    ? null
+                    : (details) => onOpenPostActions(
+                        ThreadPostActionTrigger(
+                          post: sourcePost,
+                          zone: ThreadPostSelectionZone.title,
+                          globalPosition: details.globalPosition,
+                        ),
+                      ),
+                child: ForumInlineSelectionScope(
+                  active: isSelectingTitle,
+                  selectionSession: isSelectingTitle
+                      ? inlineSelectionTarget?.session
+                      : null,
+                  initialSelectionPosition: isSelectingTitle
+                      ? inlineSelectionTarget?.initialSelectionPosition
+                      : null,
+                  clipboardTextWriter: isSelectingTitle
+                      ? clipboardTextWriter
+                      : null,
+                  isCurrent: isSelectionCurrent,
+                  onExitRequested: onExitInlineSelection,
+                  child: _FirstPostThreadSummary(
+                    subject: displaySubject,
+                    palette: palette,
+                  ),
+                ),
               ),
               const SizedBox(height: 11),
             ],
@@ -179,8 +217,6 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
   final ForumSelectionLinkOpener? onOpenSelectedPostLink;
   final bool Function()? isSelectionCurrent;
 
-  static void _ignoreLink(String _) {}
-
   @override
   Widget build(BuildContext context) {
     final post = displayPost;
@@ -254,7 +290,7 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
                       onPreparedBody: onPreparedBody!,
                       preparerSelector: preparerSelector,
                       onOpenPostLink: isSelectingBody
-                          ? _ignoreLink
+                          ? (_) => onExitInlineSelection?.call()
                           : onOpenPostLink,
                     ),
                   )
@@ -272,9 +308,11 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
                     threadId: threadId,
                     imageReferer: imageReferer,
                     onOpenPostLink: isSelectingBody
-                        ? _ignoreLink
+                        ? (_) => onExitInlineSelection?.call()
                         : onOpenPostLink,
-                    onOpenPostImage: isSelectingBody || onOpenPostImages == null
+                    onOpenPostImage: isSelectingBody
+                        ? (_, _) => onExitInlineSelection?.call()
+                        : onOpenPostImages == null
                         ? null
                         : (_, request) =>
                               onOpenPostImages!.call(sourcePost, request),
@@ -283,7 +321,9 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
                           palette: palette,
                           brightness: Theme.of(context).brightness,
                         ),
-                    onImageFallback: onHtmlFirstImageFallback,
+                    onImageFallback: isSelectingBody
+                        ? (_, _) => onExitInlineSelection?.call()
+                        : onHtmlFirstImageFallback,
                     onImageLayoutShift: onHtmlFirstImageLayoutShift,
                     imageFallbackAspectRatioFor: (spec, request) =>
                         onHtmlFirstImageFallbackAspectRatio(
@@ -500,14 +540,15 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
                       : null,
                   isCurrent: isSelectionCurrent,
                   onExitRequested: onExitInlineSelection,
-                  highlightBorderRadius: BorderRadius.circular(10),
                   child: ThreadPostCommentSection(
                     expanded: footerExpansion.value.comments,
-                    onExpansionChanged: (expanded) => footerExpansion.value = (
-                      comments: expanded,
-                      ratings: footerExpansion.value.ratings,
-                      poll: footerExpansion.value.poll,
-                    ),
+                    onExpansionChanged: isSelectingComments
+                        ? (_) => onExitInlineSelection?.call()
+                        : (expanded) => footerExpansion.value = (
+                            comments: expanded,
+                            ratings: footerExpansion.value.ratings,
+                            poll: footerExpansion.value.poll,
+                          ),
                     comments: visibleComments,
                     continuation: commentState,
                     nextPage: nextCommentPage,
@@ -567,14 +608,15 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
                       : null,
                   isCurrent: isSelectionCurrent,
                   onExitRequested: onExitInlineSelection,
-                  highlightBorderRadius: BorderRadius.circular(10),
                   child: ThreadPostRatingSection(
                     expanded: footerExpansion.value.ratings,
-                    onExpansionChanged: (expanded) => footerExpansion.value = (
-                      comments: footerExpansion.value.comments,
-                      ratings: expanded,
-                      poll: footerExpansion.value.poll,
-                    ),
+                    onExpansionChanged: isSelectingRatings
+                        ? (_) => onExitInlineSelection?.call()
+                        : (expanded) => footerExpansion.value = (
+                            comments: footerExpansion.value.comments,
+                            ratings: expanded,
+                            poll: footerExpansion.value.poll,
+                          ),
                     summary: post.ratingSummary!,
                     viewState:
                         displayRatingsByPostId[sourcePost.pid.trim()] ??
@@ -750,6 +792,10 @@ class _ThreadPostCardEntryState extends State<_ThreadPostCardEntry>
           imageReferer: widget.imageReferer,
           onOpenAuthorProfile: widget.onOpenAuthorProfile,
           onOpenPostActions: widget.onOpenPostActions,
+          inlineSelectionTarget: widget.inlineSelectionTarget,
+          onExitInlineSelection: widget.onExitInlineSelection,
+          isSelectionCurrent: widget.isSelectionCurrent,
+          clipboardTextWriter: widget.clipboardTextWriter,
         ),
         _ThreadPostCardBodyEntry(
           key: Key('thread-post-body-${widget.sourcePost.pid}'),
@@ -984,6 +1030,8 @@ class ThreadPostCard extends StatelessWidget {
 
     final hasPostActions =
         postActionTriggerCallback != null || postActionCallback != null;
+    final isSelectingTitle =
+        inlineSelectionTarget?.matchesTitle(post.pid) == true;
     final isSelectingBody =
         inlineSelectionTarget?.matchesBody(post.pid) == true;
     final isSelectingComments =
@@ -991,7 +1039,10 @@ class ThreadPostCard extends StatelessWidget {
     final isSelectingRatings =
         inlineSelectionTarget?.matchesRatings(post.pid) == true;
     final isSelectingAny =
-        isSelectingBody || isSelectingComments || isSelectingRatings;
+        isSelectingTitle ||
+        isSelectingBody ||
+        isSelectingComments ||
+        isSelectingRatings;
     final commentAuthorProfileCallback =
         interactionPolicy.allowCommentAuthorProfile
         ? onOpenCommentAuthorProfile
@@ -1031,9 +1082,35 @@ class ThreadPostCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (post.isFirst && detailState != null) ...[
-            _FirstPostThreadSummary(
-              subject: detailState.subject,
-              palette: resolvedPalette,
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPressStart: !hasPostActions || isSelectingTitle
+                  ? null
+                  : (details) => openPostActionTrigger(
+                      ThreadPostActionTrigger(
+                        post: post,
+                        zone: ThreadPostSelectionZone.title,
+                        globalPosition: details.globalPosition,
+                      ),
+                    ),
+              child: ForumInlineSelectionScope(
+                active: isSelectingTitle,
+                selectionSession: isSelectingTitle
+                    ? inlineSelectionTarget?.session
+                    : null,
+                initialSelectionPosition: isSelectingTitle
+                    ? inlineSelectionTarget?.initialSelectionPosition
+                    : null,
+                clipboardTextWriter: isSelectingTitle
+                    ? clipboardTextWriter
+                    : null,
+                isCurrent: isSelectionCurrent,
+                onExitRequested: onExitInlineSelection,
+                child: _FirstPostThreadSummary(
+                  subject: detailState.subject,
+                  palette: resolvedPalette,
+                ),
+              ),
             ),
             const SizedBox(height: 11),
           ],
@@ -1107,15 +1184,19 @@ class ThreadPostCard extends StatelessWidget {
                     threadId: threadId,
                     imageReferer: resolvedImageReferer ?? '',
                     onOpenPostLink: isSelectingBody
-                        ? _ignoreLink
+                        ? (_) => onExitInlineSelection?.call()
                         : linkCallback,
-                    onOpenPostImage: isSelectingBody ? null : imageOpenCallback,
+                    onOpenPostImage: isSelectingBody
+                        ? (_, _) => onExitInlineSelection?.call()
+                        : imageOpenCallback,
                     theme: const ForumHtmlRenderThemeFactory()
                         .fromThreadPalette(
                           palette: resolvedPalette,
                           brightness: Theme.of(context).brightness,
                         ),
-                    onImageFallback: imageFallback,
+                    onImageFallback: isSelectingBody
+                        ? (_, _) => onExitInlineSelection?.call()
+                        : imageFallback,
                     onImageDiagnostics: renderContext?.onImageDiagnostics,
                     bodyPresentation: renderContext?.bodyPresentationFor?.call(
                       post,
@@ -1196,7 +1277,6 @@ class ThreadPostCard extends StatelessWidget {
                     : null,
                 isCurrent: isSelectionCurrent,
                 onExitRequested: onExitInlineSelection,
-                highlightBorderRadius: BorderRadius.circular(10),
                 child: ThreadPostCommentSection(
                   comments: post.comments,
                   imageReferer: resolvedImageReferer,
@@ -1204,8 +1284,12 @@ class ThreadPostCard extends StatelessWidget {
                   onOpenAuthorProfile: isSelectingComments
                       ? null
                       : commentAuthorProfileCallback,
-                  expanded: commentsExpanded,
-                  onExpansionChanged: onCommentsExpansionChanged,
+                  expanded: isSelectingComments
+                      ? (commentsExpanded ?? true)
+                      : commentsExpanded,
+                  onExpansionChanged: isSelectingComments
+                      ? (_) => onExitInlineSelection?.call()
+                      : onCommentsExpansionChanged,
                 ),
               ),
             ),
@@ -1236,11 +1320,14 @@ class ThreadPostCard extends StatelessWidget {
                     : null,
                 isCurrent: isSelectionCurrent,
                 onExitRequested: onExitInlineSelection,
-                highlightBorderRadius: BorderRadius.circular(10),
                 child: ThreadPostRatingSection(
                   summary: post.ratingSummary!,
-                  expanded: ratingsExpanded,
-                  onExpansionChanged: onRatingsExpansionChanged,
+                  expanded: isSelectingRatings
+                      ? (ratingsExpanded ?? true)
+                      : ratingsExpanded,
+                  onExpansionChanged: isSelectingRatings
+                      ? (_) => onExitInlineSelection?.call()
+                      : onRatingsExpansionChanged,
                   viewState:
                       ratingsViewState ??
                       detailState?.ratingsByPostId[post.pid.trim()] ??

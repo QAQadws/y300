@@ -3550,16 +3550,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get threadHtmlRenderFailed => '正文渲染失败，可长按楼层复制正文或打开原帖查看';
 
   @override
-  String get threadSelectionCopyTitle => '选择复制';
-
-  @override
   String get selectionOpenForumLink => '打开链接';
-
-  @override
-  String get inlineSelectionActiveHint => '正在选择文本';
-
-  @override
-  String get inlineSelectionDone => '完成';
 
   @override
   String get threadDetailScrollTop => '滚动到顶部';
@@ -9318,16 +9309,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get threadHtmlRenderFailed => '正文渲染失敗，可長按樓層複製正文或開啟原帖查看';
 
   @override
-  String get threadSelectionCopyTitle => '選擇複製';
-
-  @override
   String get selectionOpenForumLink => '開啟連結';
-
-  @override
-  String get inlineSelectionActiveHint => '正在選取文字';
-
-  @override
-  String get inlineSelectionDone => '完成';
 
   @override
   String get threadDetailScrollTop => '滾動到頂部';

@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:y300/core/clipboard/clipboard_text_writer.dart';
 import 'package:y300/l10n/app_localizations.dart';
 
@@ -33,9 +35,9 @@ class ForumInlineSelectionScope extends StatefulWidget {
     this.exitOnCopy = true,
     this.exitOnOpenLink = true,
     this.exitOnTapOutside = true,
+    this.exitOnSelectionCleared = true,
+    this.autoSelectOnActivate = true,
     this.keepAliveWhenActive = true,
-    this.showActiveHighlight = true,
-    this.highlightBorderRadius = const BorderRadius.all(Radius.circular(10)),
     this.onExitRequested,
     required this.child,
   }) : assert((resolveForumLink == null) == (onOpenForumLink == null));
@@ -48,8 +50,9 @@ class ForumInlineSelectionScope extends StatefulWidget {
   final Object? selectionSession;
 
   /// Global pointer position from the triggering long press. When non-null,
-  /// the scope selects the word under this point and opens the selection
-  /// toolbar automatically once child selectables register.
+  /// the scope selects the short paragraph (or visual line for long paragraphs,
+  /// falling back to the word) under this point and opens the selection toolbar
+  /// automatically once child selectables register.
   final Offset? initialSelectionPosition;
 
   /// Synchronous local eligibility, including proof that the source URL is
@@ -69,13 +72,20 @@ class ForumInlineSelectionScope extends StatefulWidget {
   /// active selection region, its handles, and its toolbar.
   final bool exitOnTapOutside;
 
+  /// Invokes [onExitRequested] once an established selection is cleared (for
+  /// example, tapping empty space inside the active text) and no pointers are
+  /// down, or if activation cannot establish any selectable text.
+  final bool exitOnSelectionCleared;
+
+  /// Automatically selects the short paragraph (or visual line for long
+  /// paragraphs) under [initialSelectionPosition] (clamped to the scope's
+  /// bounds, or the first block when null) upon activation so native selection
+  /// handles and the toolbar appear immediately.
+  final bool autoSelectOnActivate;
+
   /// Keeps the enclosing sliver item alive only while [active] is true so
   /// dragging selection handles across a long post does not recycle the scope.
   final bool keepAliveWhenActive;
-
-  /// Paints a zero-layout-shift foreground border and soft tint while active.
-  final bool showActiveHighlight;
-  final BorderRadiusGeometry highlightBorderRadius;
   final VoidCallback? onExitRequested;
   final Widget child;
 
@@ -145,6 +155,16 @@ class _ForumInlineSelectionScopeState extends State<ForumInlineSelectionScope>
       if (widget.exitOnOpenLink && widget.onExitRequested != null) {
         _awaitingExitForOpen = widget.active;
         widget.onExitRequested!.call();
+        if (_awaitingExitForOpen) {
+          // Only exempt the immediately scheduled rebuild from retiring the
+          // committed open lease; a later manual deactivation must still
+          // advance `_actionGeneration`.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _awaitingExitForOpen) {
+              _awaitingExitForOpen = false;
+            }
+          });
+        }
       }
     } finally {
       _closingForOpen = false;
@@ -168,8 +188,8 @@ class _ForumInlineSelectionScopeState extends State<ForumInlineSelectionScope>
       canInteract: () => _canInteract,
       exitOnCopy: widget.exitOnCopy,
       exitOnTapOutside: widget.exitOnTapOutside,
-      showActiveHighlight: widget.showActiveHighlight,
-      highlightBorderRadius: widget.highlightBorderRadius,
+      exitOnSelectionCleared: widget.exitOnSelectionCleared,
+      autoSelectOnActivate: widget.autoSelectOnActivate,
       onSelectionInvalidated: _retireActionLease,
       onOpenCommittedLink: _openCommittedLink,
       onExitRequested: widget.onExitRequested,
@@ -188,8 +208,8 @@ class _ActiveInlineSelectionSurface extends StatefulWidget {
     required this.canInteract,
     required this.exitOnCopy,
     required this.exitOnTapOutside,
-    required this.showActiveHighlight,
-    required this.highlightBorderRadius,
+    required this.exitOnSelectionCleared,
+    required this.autoSelectOnActivate,
     required this.onSelectionInvalidated,
     required this.onOpenCommittedLink,
     required this.onExitRequested,
@@ -204,8 +224,8 @@ class _ActiveInlineSelectionSurface extends StatefulWidget {
   final bool Function() canInteract;
   final bool exitOnCopy;
   final bool exitOnTapOutside;
-  final bool showActiveHighlight;
-  final BorderRadiusGeometry highlightBorderRadius;
+  final bool exitOnSelectionCleared;
+  final bool autoSelectOnActivate;
   final VoidCallback onSelectionInvalidated;
   final Future<void> Function(String url, VoidCallback dismissSelection)
   onOpenCommittedLink;
@@ -235,18 +255,34 @@ class _ActiveInlineSelectionSurfaceState
   bool _refreshScheduled = false;
 
   Offset? _pendingInitialPosition;
+  bool _needsAutoSelect = false;
   bool _replaceExistingOnInitial = false;
   int _initialSelectionToken = 0;
   bool _initialSelectionScheduled = false;
+  bool _hasEstablishedSelection = false;
+  bool _suppressClearedExit = false;
+  bool _emptyExitScheduled = false;
+  final Set<int> _downPointers = <int>{};
 
   int? _outsideDownPointer;
   Offset? _outsideDownPosition;
 
   bool get _canInteract => mounted && widget.canInteract();
+  bool get _hasSelection {
+    if (_selectedText?.isNotEmpty ?? false) return true;
+    final range = _selectedRange;
+    // Tapping inside a SelectableRegion collapses the selection to a zero-width
+    // range (startOffset == endOffset) rather than clearing it to null; treat a
+    // collapsed range as empty so tapping inside exits inline selection cleanly.
+    return range != null && range.startOffset != range.endOffset;
+  }
 
   @override
   void initState() {
     super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(
+      _handleGlobalPointerEvent,
+    );
     _armInitialSelection(widget.initialSelectionPosition);
   }
 
@@ -272,12 +308,33 @@ class _ActiveInlineSelectionSurfaceState
 
   @override
   void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _handleGlobalPointerEvent,
+    );
+    _downPointers.clear();
     _pendingInitialPosition = null;
+    _needsAutoSelect = false;
     _initialSelectionToken++;
     _selectionDelegate.dispose();
     _toolbarRevision.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _handleGlobalPointerEvent(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      _downPointers.add(event.pointer);
+    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _downPointers.remove(event.pointer);
+      if (_downPointers.isEmpty &&
+          _hasEstablishedSelection &&
+          !_hasSelection &&
+          !_suppressClearedExit &&
+          widget.exitOnSelectionCleared &&
+          widget.onExitRequested != null) {
+        _scheduleExitIfStillEmpty();
+      }
+    }
   }
 
   void _armInitialSelection(
@@ -287,9 +344,46 @@ class _ActiveInlineSelectionSurfaceState
     _initialSelectionToken++;
     _initialSelectionScheduled = false;
     _pendingInitialPosition = globalPosition;
+    _needsAutoSelect = widget.autoSelectOnActivate || globalPosition != null;
     _replaceExistingOnInitial = replaceExisting;
-    if (globalPosition == null) return;
-    _scheduleInitialSelectionIfReady();
+    _hasEstablishedSelection = false;
+    _suppressClearedExit = false;
+    if (!_needsAutoSelect) return;
+    if (_selectionDelegate.selectables.isNotEmpty) {
+      _scheduleInitialSelectionIfReady();
+    } else {
+      _scheduleNoSelectablesFallback(_initialSelectionToken);
+    }
+  }
+
+  void _scheduleNoSelectablesFallback(int token) {
+    if (!widget.exitOnSelectionCleared || widget.onExitRequested == null) {
+      return;
+    }
+    // Give nested SelectionContainers two post-frame flushes to register child
+    // RichText selectables before concluding the scope has no selectable text.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          token != _initialSelectionToken ||
+          !_needsAutoSelect ||
+          _selectionDelegate.selectables.isNotEmpty) {
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            token != _initialSelectionToken ||
+            !_needsAutoSelect ||
+            _selectionDelegate.selectables.isNotEmpty ||
+            !_canInteract) {
+          return;
+        }
+        _needsAutoSelect = false;
+        _suppressClearedExit = true;
+        widget.onExitRequested?.call();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _handleSelectablesChanged() {
@@ -300,12 +394,12 @@ class _ActiveInlineSelectionSurfaceState
     // requesting a frame. Schedule a visual update so the outer delegate always
     // flushes promptly, even when no animations are running.
     WidgetsBinding.instance.ensureVisualUpdate();
-    if (_pendingInitialPosition == null) return;
+    if (!_needsAutoSelect) return;
     _scheduleInitialSelectionIfReady();
   }
 
   void _scheduleInitialSelectionIfReady() {
-    if (_pendingInitialPosition == null ||
+    if (!_needsAutoSelect ||
         _initialSelectionScheduled ||
         _selectionDelegate.selectables.isEmpty) {
       return;
@@ -324,46 +418,110 @@ class _ActiveInlineSelectionSurfaceState
   void _applyInitialSelection(int token) {
     final position = _pendingInitialPosition;
     final replaceExisting = _replaceExistingOnInitial;
-    if (position == null ||
+    if (!_needsAutoSelect ||
         token != _initialSelectionToken ||
         !_canInteract ||
         _selectionDelegate.selectables.isEmpty) {
       return;
     }
     _pendingInitialPosition = null;
+    _needsAutoSelect = false;
     _replaceExistingOnInitial = false;
-    if (!replaceExisting &&
-        ((_selectedText?.isNotEmpty ?? false) || _selectedRange != null)) {
+    if (!replaceExisting && _hasSelection) {
+      _hasEstablishedSelection = true;
       return;
     }
-    // Ignore stale or out-of-bounds press coordinates rather than letting
-    // MultiSelectableSelectionContainerDelegate clamp to an unrelated word.
+    Offset? targetGlobal = position;
     final renderBox = context.findRenderObject();
-    if (renderBox is RenderBox && renderBox.attached && renderBox.hasSize) {
-      final local = renderBox.globalToLocal(position);
-      if (!(Offset.zero & renderBox.size).contains(local)) {
-        return;
+    if (renderBox is RenderBox &&
+        renderBox.attached &&
+        renderBox.hasSize &&
+        !renderBox.size.isEmpty) {
+      final insetX = math.min(4.0, renderBox.size.width / 2);
+      final insetY = math.min(4.0, renderBox.size.height / 2);
+      if (position != null) {
+        final local = renderBox.globalToLocal(position);
+        // Clamp coordinates that originated from a card header or margin to
+        // the nearest interior point so activation always selects a visible
+        // word rather than leaving an invisible empty selection state.
+        final clampedLocal = Offset(
+          local.dx.clamp(insetX, renderBox.size.width - insetX),
+          local.dy.clamp(insetY, renderBox.size.height - insetY),
+        );
+        targetGlobal = renderBox.localToGlobal(clampedLocal);
+      } else {
+        targetGlobal = renderBox.localToGlobal(
+          Offset(
+            math.min(8.0, renderBox.size.width / 2),
+            math.min(8.0, renderBox.size.height / 2),
+          ),
+        );
       }
     }
+    if (targetGlobal == null) return;
     final areaState = _selectionAreaKey.currentState;
     if (areaState == null || !areaState.mounted) return;
     final region = areaState.selectableRegion;
     if (!region.mounted) return;
     _focusNode.requestFocus();
-    _selectionDelegate.armInitialWordSelection(position);
+    _selectionDelegate.armInitialSelection(targetGlobal);
     try {
       region.selectAll(SelectionChangedCause.toolbar);
     } finally {
-      _selectionDelegate.clearInitialWordSelection();
+      _selectionDelegate.clearInitialSelection();
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || token != _initialSelectionToken || !_canInteract) return;
+      if (_hasSelection) {
+        _hasEstablishedSelection = true;
+      } else if (!_needsAutoSelect &&
+          !_suppressClearedExit &&
+          widget.exitOnSelectionCleared &&
+          widget.onExitRequested != null) {
+        _suppressClearedExit = true;
+        widget.onExitRequested!.call();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _scheduleExitIfStillEmpty() {
+    if (_emptyExitScheduled ||
+        _downPointers.isNotEmpty ||
+        _suppressClearedExit ||
+        !widget.exitOnSelectionCleared ||
+        widget.onExitRequested == null) {
+      return;
+    }
+    _emptyExitScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _emptyExitScheduled = false;
+      if (!mounted ||
+          !_canInteract ||
+          _downPointers.isNotEmpty ||
+          _needsAutoSelect ||
+          _suppressClearedExit ||
+          !_hasEstablishedSelection ||
+          _hasSelection) {
+        return;
+      }
+      _suppressClearedExit = true;
+      widget.onExitRequested?.call();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void _rangeChanged() {
     final range = _selectionDelegate.getSelection();
     if (range == _selectedRange) return;
     _selectedRange = range;
-    if (range != null) {
+    if (_hasSelection) {
+      _hasEstablishedSelection = true;
+      _suppressClearedExit = false;
+      _needsAutoSelect = false;
       _pendingInitialPosition = null;
+    } else if (_hasEstablishedSelection) {
+      _scheduleExitIfStillEmpty();
     }
     _invalidateSelection();
   }
@@ -371,8 +529,13 @@ class _ActiveInlineSelectionSurfaceState
   void _textChanged(SelectedContent? content) {
     if (_selectedText == content?.plainText) return;
     _selectedText = content?.plainText;
-    if (_selectedText?.isNotEmpty == true) {
+    if (_hasSelection) {
+      _hasEstablishedSelection = true;
+      _suppressClearedExit = false;
+      _needsAutoSelect = false;
       _pendingInitialPosition = null;
+    } else if (_hasEstablishedSelection) {
+      _scheduleExitIfStillEmpty();
     }
     _invalidateSelection();
   }
@@ -446,8 +609,10 @@ class _ActiveInlineSelectionSurfaceState
     VoidCallback? defaultCopy,
   ) {
     if (!_menuCurrent(generation, region)) return;
+    _suppressClearedExit = true;
     defaultCopy?.call();
     if (widget.exitOnCopy && _canInteract) {
+      unawaited(HapticFeedback.selectionClick());
       if (region.mounted) {
         region.hideToolbar();
         region.clearSelection();
@@ -474,6 +639,8 @@ class _ActiveInlineSelectionSurfaceState
       await writer.writeText(text);
       if (!_menuCurrent(generation, region)) return;
       if (widget.exitOnCopy && widget.onExitRequested != null) {
+        _suppressClearedExit = true;
+        unawaited(HapticFeedback.selectionClick());
         region.hideToolbar();
         region.clearSelection();
         widget.onExitRequested!.call();
@@ -481,6 +648,7 @@ class _ActiveInlineSelectionSurfaceState
       }
       // Match Flutter's public toolbar behavior without invoking its default
       // Copy callback, which would write to the clipboard a second time.
+      _suppressClearedExit = true;
       switch (defaultTargetPlatform) {
         case TargetPlatform.android:
         case TargetPlatform.fuchsia:
@@ -513,6 +681,7 @@ class _ActiveInlineSelectionSurfaceState
       return;
     }
     await widget.onOpenCommittedLink(url, () {
+      _suppressClearedExit = true;
       if (region.mounted) {
         region.hideToolbar();
         region.clearSelection();
@@ -533,6 +702,7 @@ class _ActiveInlineSelectionSurfaceState
     if (downPointer != event.pointer || downPosition == null) return;
     if ((event.position - downPosition).distance > kTouchSlop) return;
     if (!_canInteract) return;
+    _suppressClearedExit = true;
     final areaState = _selectionAreaKey.currentState;
     if (areaState != null && areaState.mounted) {
       final region = areaState.selectableRegion;
@@ -546,8 +716,7 @@ class _ActiveInlineSelectionSurfaceState
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final selectionSurface = SelectionArea(
+    Widget result = SelectionArea(
       key: _selectionAreaKey,
       focusNode: _focusNode,
       onSelectionChanged: _textChanged,
@@ -562,22 +731,6 @@ class _ActiveInlineSelectionSurfaceState
       ),
     );
 
-    Widget result = widget.showActiveHighlight
-        ? DecoratedBox(
-            key: const Key('forum-inline-selection-highlight'),
-            position: DecorationPosition.foreground,
-            decoration: BoxDecoration(
-              color: colorScheme.primary.withValues(alpha: 0.05),
-              borderRadius: widget.highlightBorderRadius,
-              border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.35),
-                width: 1.5,
-              ),
-            ),
-            child: selectionSurface,
-          )
-        : selectionSurface;
-
     if (widget.exitOnTapOutside && widget.onExitRequested != null) {
       result = TapRegion(
         groupId: SelectableRegion,
@@ -591,26 +744,32 @@ class _ActiveInlineSelectionSurfaceState
   }
 }
 
-/// Tracks selection range changes and supports one-shot word selection when
-/// [SelectableRegionState.selectAll] is invoked programmatically on entry.
+/// Tracks selection range changes and supports one-shot smart initial selection
+/// (whole short paragraph, visual line for long paragraphs, or word fallback)
+/// when [SelectableRegionState.selectAll] is invoked programmatically on entry.
 final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
   _InlineSelectionDelegate({
     required this.onSelectionChanged,
     required this.onSelectablesChanged,
   });
 
+  /// Short sentences/paragraphs up to this length are selected in full on entry
+  /// so users can tap Copy immediately; longer paragraphs select the tapped
+  /// visual line instead so handles stay visible on screen.
+  static const int _maxInitialParagraphChars = 160;
+
   final VoidCallback onSelectionChanged;
   final VoidCallback onSelectablesChanged;
 
   SelectionGeometry? _initialSelectionGeometry;
-  Offset? _pendingInitialWordOffset;
+  Offset? _pendingInitialOffset;
 
-  void armInitialWordSelection(Offset globalPosition) {
-    _pendingInitialWordOffset = globalPosition;
+  void armInitialSelection(Offset globalPosition) {
+    _pendingInitialOffset = globalPosition;
   }
 
-  void clearInitialWordSelection() {
-    _pendingInitialWordOffset = null;
+  void clearInitialSelection() {
+    _pendingInitialOffset = null;
   }
 
   @override
@@ -621,11 +780,80 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   SelectionResult handleSelectAll(SelectAllSelectionEvent event) {
-    final initialOffset = _pendingInitialWordOffset;
+    final initialOffset = _pendingInitialOffset;
     if (initialOffset == null) {
       return super.handleSelectAll(event);
     }
-    _pendingInitialWordOffset = null;
+    _pendingInitialOffset = null;
+    return _selectInitialContent(initialOffset);
+  }
+
+  SelectionResult _selectInitialContent(Offset initialOffset) {
+    final paragraphResult = handleSelectParagraph(
+      SelectParagraphSelectionEvent(globalPosition: initialOffset),
+    );
+    var paragraphRaw = getSelectedContent()?.plainText ?? '';
+    // ParagraphBoundary includes a trailing newline between lines in a single
+    // RichText; pull the end edge back before '\n' so copied text stays clean.
+    while (paragraphRaw.length > 1 && paragraphRaw.endsWith('\n')) {
+      handleGranularlyExtendSelection(
+        const GranularlyExtendSelectionEvent(
+          forward: false,
+          isEnd: true,
+          granularity: TextGranularity.character,
+        ),
+      );
+      final trimmed = getSelectedContent()?.plainText ?? '';
+      if (trimmed.length >= paragraphRaw.length) break;
+      paragraphRaw = trimmed;
+    }
+    final paragraphText = paragraphRaw.trim();
+    if (paragraphText.isNotEmpty &&
+        paragraphText.length <= _maxInitialParagraphChars) {
+      return paragraphResult;
+    }
+
+    if (paragraphText.length > _maxInitialParagraphChars &&
+        currentSelectionStartIndex != -1 &&
+        currentSelectionStartIndex == currentSelectionEndIndex) {
+      final targetIndex = currentSelectionStartIndex;
+      final target = selectables[targetIndex];
+      handleClearSelection(const ClearSelectionEvent());
+      // Dispatch directly to the target selectable so neither edge-init nor
+      // line extension can touch or spill into adjacent paragraphs.
+      currentSelectionStartIndex = targetIndex;
+      currentSelectionEndIndex = targetIndex;
+      dispatchSelectionEventToChild(
+        target,
+        SelectionEdgeUpdateEvent.forStart(globalPosition: initialOffset),
+      );
+      dispatchSelectionEventToChild(
+        target,
+        SelectionEdgeUpdateEvent.forEnd(globalPosition: initialOffset),
+      );
+      dispatchSelectionEventToChild(
+        target,
+        const GranularlyExtendSelectionEvent(
+          forward: false,
+          isEnd: false,
+          granularity: TextGranularity.line,
+        ),
+      );
+      dispatchSelectionEventToChild(
+        target,
+        const GranularlyExtendSelectionEvent(
+          forward: true,
+          isEnd: true,
+          granularity: TextGranularity.line,
+        ),
+      );
+      final lineText = getSelectedContent()?.plainText.trim() ?? '';
+      if (lineText.isNotEmpty) {
+        return SelectionResult.end;
+      }
+    }
+
+    handleClearSelection(const ClearSelectionEvent());
     return handleSelectWord(
       SelectWordSelectionEvent(globalPosition: initialOffset),
     );
@@ -644,7 +872,7 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   void dispose() {
-    _pendingInitialWordOffset = null;
+    _pendingInitialOffset = null;
     _initialSelectionGeometry = null;
     super.dispose();
   }

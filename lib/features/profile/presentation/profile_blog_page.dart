@@ -4,6 +4,7 @@ import 'package:y300/app/content_rendering/native_forum_html_render_theme_factor
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:y300/app/theme/app_theme_semantics.dart';
+import 'package:y300/core/clipboard/clipboard_providers.dart';
 import 'package:y300/core/network/yamibo_forum_transport_providers.dart';
 import 'package:y300/features/cache/domain/models/forum_image_load_spec.dart';
 import 'package:y300/features/cache/domain/models/image_cache_models.dart';
@@ -41,6 +42,7 @@ import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/delayed_loading_status.dart';
 import 'package:y300/shared/widgets/forum_cached_avatar.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
+import 'package:y300/shared/widgets/forum_inline_selection_scope.dart';
 import 'package:y300/shared/widgets/native_pagination_bar.dart';
 import 'package:y300/shared/widgets/navigation/navigation_dock_insets.dart';
 import 'package:y300/shared/widgets/transient_feedback.dart';
@@ -314,8 +316,33 @@ class ProfileBlogDetailPage extends ConsumerStatefulWidget {
       _ProfileBlogDetailPageState();
 }
 
+enum _BlogInlineSelectionZone { title, body, comment }
+
+class _BlogInlineSelectionTarget {
+  const _BlogInlineSelectionTarget({
+    required this.zone,
+    required this.commentId,
+    required this.accountOwner,
+    required this.session,
+    this.initialSelectionPosition,
+  });
+
+  final _BlogInlineSelectionZone zone;
+  final String? commentId;
+  final Object accountOwner;
+  final Object session;
+  final Offset? initialSelectionPosition;
+
+  bool matchesTitle() => zone == _BlogInlineSelectionZone.title;
+  bool matchesArticle() => zone == _BlogInlineSelectionZone.body;
+  bool matchesComment(String id) =>
+      zone == _BlogInlineSelectionZone.comment && commentId == id;
+}
+
 class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
   bool _allowInitialTitle = true;
+  _BlogInlineSelectionTarget? _inlineSelectionTarget;
+  bool _suppressingSelectionExitTap = false;
 
   @override
   void initState() {
@@ -326,6 +353,80 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
         setState(() => _allowInitialTitle = false);
       }
     });
+    ref.listenManual(blogMutationBusProvider, (_, owner) {
+      final target = _inlineSelectionTarget;
+      // Once invalidated by an account change, returning to the same account
+      // cannot revive the old inline selection session.
+      if (target != null && !identical(owner, target.accountOwner)) {
+        setState(() => _inlineSelectionTarget = null);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileBlogDetailPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ownerUserId != widget.ownerUserId ||
+        oldWidget.blogId != widget.blogId) {
+      _inlineSelectionTarget = null;
+    }
+  }
+
+  void _enterInlineSelection({
+    required _BlogInlineSelectionZone zone,
+    required String? commentId,
+    required Object accountOwner,
+    Offset? initialSelectionPosition,
+  }) {
+    if (!mounted ||
+        !identical(ref.read(blogMutationBusProvider), accountOwner)) {
+      return;
+    }
+    setState(() {
+      _inlineSelectionTarget = _BlogInlineSelectionTarget(
+        zone: zone,
+        commentId: commentId,
+        accountOwner: accountOwner,
+        session: Object(),
+        initialSelectionPosition: initialSelectionPosition,
+      );
+    });
+  }
+
+  bool get _selectionBlocksNavigationTap =>
+      _inlineSelectionTarget != null || _suppressingSelectionExitTap;
+
+  void _exitInlineSelection() {
+    if (_inlineSelectionTarget == null || !mounted) return;
+    _suppressingSelectionExitTap = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _suppressingSelectionExitTap = false;
+    });
+    setState(() => _inlineSelectionTarget = null);
+  }
+
+  bool _isInlineSelectionCurrent() {
+    final target = _inlineSelectionTarget;
+    return mounted &&
+        target != null &&
+        identical(ref.read(blogMutationBusProvider), target.accountOwner);
+  }
+
+  _BlogInlineSelectionTarget? _resolveActiveSelection(
+    UserBlogDetailData? data,
+  ) {
+    final target = _inlineSelectionTarget;
+    if (target == null) return null;
+    if (!identical(ref.read(blogMutationBusProvider), target.accountOwner) ||
+        data == null) {
+      return null;
+    }
+    final commentId = target.commentId;
+    if (commentId != null &&
+        !data.comments.any((comment) => comment.commentId == commentId)) {
+      return null;
+    }
+    return target;
   }
 
   @override
@@ -349,96 +450,165 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
           key: ObjectKey(controller),
           listenable: controller,
           setActive: controller.setActive,
-          builder: (context, state, _) => Scaffold(
-            backgroundColor: palette.background,
-            appBar: AppBar(
-              title: _BlogDetailTitle(
-                data: state.data,
-                initialTitle: _allowInitialTitle ? widget.initialTitle : null,
-              ),
-              actions: [
-                if (state.data != null)
-                  IconButton(
-                    key: const Key('blog-detail-display-settings'),
-                    tooltip: l10n.threadHtmlConversionSettings,
-                    icon: const Icon(Icons.text_fields),
-                    onPressed: _openDisplaySettings,
+          builder: (context, state, _) {
+            final activeSelection = _resolveActiveSelection(state.data);
+            if (_inlineSelectionTarget != null && activeSelection == null) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted &&
+                    _resolveActiveSelection(controller.value.data) == null &&
+                    _inlineSelectionTarget != null) {
+                  setState(() => _inlineSelectionTarget = null);
+                }
+              });
+            }
+            return PopScope(
+              canPop: activeSelection == null,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop && activeSelection != null) {
+                  _exitInlineSelection();
+                }
+              },
+              child: Scaffold(
+                backgroundColor: palette.background,
+                appBar: AppBar(
+                  title: _BlogDetailTitle(
+                    data: state.data,
+                    initialTitle: _allowInitialTitle
+                        ? widget.initialTitle
+                        : null,
                   ),
-                if (state.data != null &&
-                    blogCanReplyToArticle(state.data!, state.capabilities))
-                  IconButton(
-                    key: const Key('blog-detail-reply'),
-                    tooltip: l10n.profileBlogReply,
-                    icon: const Icon(Icons.reply),
-                    onPressed: () => _openComment(
-                      controller,
-                      UserBlogCommentAction.add,
-                      null,
-                    ),
-                  ),
-              ],
-            ),
-            body: NetworkContentReveal(
-              identity: (widget.ownerUserId, widget.blogId),
-              isLoading: state.data == null && state.failure == null,
-              hasContent: state.data != null,
-              child: state.data != null
-                  ? RefreshIndicator(
-                      onRefresh: controller.refresh,
-                      child: _ProfileBlogDetailContent(
-                        data: state.data!,
-                        capabilities: state.capabilities,
-                        palette: palette,
-                        imageReferer: referer,
-                        onComment: (action, comment) =>
-                            _openComment(controller, action, comment),
-                        onArticleAction: _openArticleAction,
-                        onLoadNextComments:
-                            state.query.commentId == null &&
-                                state.data!.commentPagination.hasNext == true
-                            ? controller.loadNextComments
-                            : null,
-                        onPreviousComments: state.firstCommentPage > 1
-                            ? () => controller.selectCommentPage(
-                                state.firstCommentPage - 1,
-                              )
-                            : null,
-                        onShowAllComments: state.query.commentId != null
-                            ? () => controller.selectCommentPage(1)
-                            : null,
-                        isLoading: state.isLoading,
-                        isLoadingComments:
-                            state.isLoading && state.commentPageRequest != null,
-                        onRetryComments:
-                            state.failure != null &&
-                                state.commentPageRequest != null
-                            ? controller.retryCommentPage
-                            : null,
-                        focusComments: widget.focusComments,
-                        linkBaseUri: ref
-                            .read(userBlogNavigationProvider)
-                            ?.detail(state.query),
-                        onOpenLink: (url) => openBlogContentLink(
-                          context,
-                          ref,
-                          url,
-                          baseUri: ref
-                              .read(userBlogNavigationProvider)
-                              ?.detail(state.query),
+                  actions: [
+                    if (state.data != null)
+                      IconButton(
+                        key: const Key('blog-detail-display-settings'),
+                        tooltip: l10n.threadHtmlConversionSettings,
+                        icon: const Icon(Icons.text_fields),
+                        onPressed: _openDisplaySettings,
+                      ),
+                    if (state.data != null &&
+                        blogCanReplyToArticle(state.data!, state.capabilities))
+                      IconButton(
+                        key: const Key('blog-detail-reply'),
+                        tooltip: l10n.profileBlogReply,
+                        icon: const Icon(Icons.reply),
+                        onPressed: () => _openComment(
+                          controller,
+                          UserBlogCommentAction.add,
+                          null,
                         ),
                       ),
-                    )
-                  : state.failure == null
-                  ? _BlogLoadingBody(label: l10n.profileBlogLoadingBody)
-                  : const SizedBox.expand(),
-            ),
-          ),
+                  ],
+                ),
+                body: NetworkContentReveal(
+                  identity: (widget.ownerUserId, widget.blogId),
+                  isLoading: state.data == null && state.failure == null,
+                  hasContent: state.data != null,
+                  child: state.data != null
+                      ? RefreshIndicator(
+                          notificationPredicate: activeSelection == null
+                              ? defaultScrollNotificationPredicate
+                              : (_) => false,
+                          onRefresh: () {
+                            _exitInlineSelection();
+                            return controller.refresh();
+                          },
+                          child: _ProfileBlogDetailContent(
+                            data: state.data!,
+                            capabilities: state.capabilities,
+                            palette: palette,
+                            imageReferer: referer,
+                            onComment: (action, comment) =>
+                                _openComment(controller, action, comment),
+                            onArticleAction: _openArticleAction,
+                            inlineSelectionTarget: activeSelection,
+                            onSelectArticleText:
+                                (position, accountOwner, selectTitle) =>
+                                    _enterInlineSelection(
+                                      zone: selectTitle
+                                          ? _BlogInlineSelectionZone.title
+                                          : _BlogInlineSelectionZone.body,
+                                      commentId: null,
+                                      accountOwner: accountOwner,
+                                      initialSelectionPosition: position,
+                                    ),
+                            onSelectCommentText:
+                                (commentId, position, accountOwner) =>
+                                    _enterInlineSelection(
+                                      zone: _BlogInlineSelectionZone.comment,
+                                      commentId: commentId,
+                                      accountOwner: accountOwner,
+                                      initialSelectionPosition: position,
+                                    ),
+                            onExitInlineSelection: _exitInlineSelection,
+                            isSelectionCurrent: _isInlineSelectionCurrent,
+                            blocksNavigationTap: () =>
+                                _selectionBlocksNavigationTap,
+                            onLoadNextComments:
+                                state.query.commentId == null &&
+                                    state.data!.commentPagination.hasNext ==
+                                        true
+                                ? () {
+                                    _exitInlineSelection();
+                                    controller.loadNextComments();
+                                  }
+                                : null,
+                            onPreviousComments: state.firstCommentPage > 1
+                                ? () {
+                                    _exitInlineSelection();
+                                    controller.selectCommentPage(
+                                      state.firstCommentPage - 1,
+                                    );
+                                  }
+                                : null,
+                            onShowAllComments: state.query.commentId != null
+                                ? () {
+                                    _exitInlineSelection();
+                                    controller.selectCommentPage(1);
+                                  }
+                                : null,
+                            isLoading: state.isLoading,
+                            isLoadingComments:
+                                state.isLoading &&
+                                state.commentPageRequest != null,
+                            onRetryComments:
+                                state.failure != null &&
+                                    state.commentPageRequest != null
+                                ? () {
+                                    _exitInlineSelection();
+                                    controller.retryCommentPage();
+                                  }
+                                : null,
+                            focusComments: widget.focusComments,
+                            linkBaseUri: ref
+                                .read(userBlogNavigationProvider)
+                                ?.detail(state.query),
+                            onOpenLink: (url) {
+                              if (_selectionBlocksNavigationTap) return;
+                              openBlogContentLink(
+                                context,
+                                ref,
+                                url,
+                                baseUri: ref
+                                    .read(userBlogNavigationProvider)
+                                    ?.detail(state.query),
+                              );
+                            },
+                          ),
+                        )
+                      : state.failure == null
+                      ? _BlogLoadingBody(label: l10n.profileBlogLoadingBody)
+                      : const SizedBox.expand(),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
   void _openDisplaySettings() {
+    _exitInlineSelection();
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -454,6 +624,7 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
   }
 
   Future<void> _openArticleAction(UserBlogAction action) async {
+    _exitInlineSelection();
     if (action == UserBlogAction.edit) {
       await openBlogEditorPage(
         context,
@@ -482,6 +653,7 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
     UserBlogCommentAction action,
     UserBlogComment? comment,
   ) async {
+    _exitInlineSelection();
     final actor = ref.read(blogAccountIdProvider);
     if (actor == null) {
       await Navigator.of(context)
@@ -1032,6 +1204,12 @@ class _ProfileBlogDetailContent extends StatelessWidget {
     required this.imageReferer,
     required this.onComment,
     required this.onArticleAction,
+    required this.inlineSelectionTarget,
+    required this.onSelectArticleText,
+    required this.onSelectCommentText,
+    required this.onExitInlineSelection,
+    required this.isSelectionCurrent,
+    required this.blocksNavigationTap,
     required this.onLoadNextComments,
     required this.onPreviousComments,
     required this.onShowAllComments,
@@ -1049,6 +1227,22 @@ class _ProfileBlogDetailContent extends StatelessWidget {
   final String imageReferer;
   final void Function(UserBlogCommentAction, UserBlogComment?) onComment;
   final ValueChanged<UserBlogAction> onArticleAction;
+  final _BlogInlineSelectionTarget? inlineSelectionTarget;
+  final void Function(
+    Offset? globalPosition,
+    Object accountOwner,
+    bool selectTitle,
+  )
+  onSelectArticleText;
+  final void Function(
+    String commentId,
+    Offset? globalPosition,
+    Object accountOwner,
+  )
+  onSelectCommentText;
+  final VoidCallback onExitInlineSelection;
+  final bool Function() isSelectionCurrent;
+  final bool Function() blocksNavigationTap;
   final VoidCallback? onLoadNextComments;
   final VoidCallback? onPreviousComments;
   final VoidCallback? onShowAllComments;
@@ -1092,6 +1286,11 @@ class _ProfileBlogDetailContent extends StatelessWidget {
                 onOpenLink: onOpenLink,
                 onComment: onComment,
                 onArticleAction: onArticleAction,
+                inlineSelectionTarget: inlineSelectionTarget,
+                onSelectText: onSelectArticleText,
+                onExitInlineSelection: onExitInlineSelection,
+                isSelectionCurrent: isSelectionCurrent,
+                blocksNavigationTap: blocksNavigationTap,
               ),
             ],
           ),
@@ -1125,6 +1324,16 @@ class _ProfileBlogDetailContent extends StatelessWidget {
                     palette: palette,
                     imageReferer: imageReferer,
                     onAction: (action) => onComment(action, comment),
+                    inlineSelectionTarget: inlineSelectionTarget,
+                    onSelectText: (position, accountOwner, _) =>
+                        onSelectCommentText(
+                          comment.commentId,
+                          position,
+                          accountOwner,
+                        ),
+                    onExitInlineSelection: onExitInlineSelection,
+                    isSelectionCurrent: isSelectionCurrent,
+                    blocksNavigationTap: blocksNavigationTap,
                     linkBaseUri: linkBaseUri,
                     onOpenLink: onOpenLink,
                   ),
@@ -1215,6 +1424,11 @@ class _BlogDetailCard extends ConsumerWidget {
     required this.onOpenLink,
     required this.onComment,
     required this.onArticleAction,
+    required this.inlineSelectionTarget,
+    required this.onSelectText,
+    required this.onExitInlineSelection,
+    required this.isSelectionCurrent,
+    required this.blocksNavigationTap,
   });
 
   final UserBlogDetailData data;
@@ -1225,11 +1439,23 @@ class _BlogDetailCard extends ConsumerWidget {
   final ValueChanged<String> onOpenLink;
   final void Function(UserBlogCommentAction, UserBlogComment?) onComment;
   final ValueChanged<UserBlogAction> onArticleAction;
+  final _BlogInlineSelectionTarget? inlineSelectionTarget;
+  final void Function(
+    Offset? globalPosition,
+    Object accountOwner,
+    bool selectTitle,
+  )
+  onSelectText;
+  final VoidCallback onExitInlineSelection;
+  final bool Function() isSelectionCurrent;
+  final bool Function() blocksNavigationTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final display = watchBlogDisplayText(ref, BlogContentSource.article(data));
     final accountOwner = ref.watch(blogMutationBusProvider);
+    final isSelectingTitle = inlineSelectionTarget?.matchesTitle() == true;
+    final isSelecting = inlineSelectionTarget?.matchesArticle() == true;
     final theme = Theme.of(context);
     final date =
         capabilities?.supports(UserBlogDetailCapability.publishedAtText) == true
@@ -1239,13 +1465,14 @@ class _BlogDetailCard extends ConsumerWidget {
       article: data,
       capabilities: capabilities,
       displayHtml: display.html(data.bodyHtml),
-      imageReferer: imageReferer,
-      linkBaseUri: linkBaseUri,
       onComment: onComment,
       onArticleAction: onArticleAction,
+      onSelectText: onSelectText,
       builder: (onOpenActions) => BlogSurface(
         key: const Key('blog-detail-card'),
-        onLongPress: onOpenActions,
+        onLongPressStart: isSelecting || isSelectingTitle
+            ? null
+            : (details) => onOpenActions(details.globalPosition, false),
         padding: const EdgeInsets.fromLTRB(
           ForumContentSpacing.postBodyHorizontal,
           ForumContentSpacing.postCardHeaderTop,
@@ -1255,14 +1482,35 @@ class _BlogDetailCard extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              display.text(data.title),
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.brightness == Brightness.dark
-                    ? palette.itemTitle
-                    : palette.title,
-                fontWeight: FontWeight.w800,
-                height: 1.24,
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPressStart: isSelectingTitle
+                  ? null
+                  : (details) => onOpenActions(details.globalPosition, true),
+              child: ForumInlineSelectionScope(
+                key: Key('blog-inline-selection-title-${data.blogId}'),
+                active: isSelectingTitle,
+                selectionSession: isSelectingTitle
+                    ? inlineSelectionTarget?.session
+                    : null,
+                initialSelectionPosition: isSelectingTitle
+                    ? inlineSelectionTarget?.initialSelectionPosition
+                    : null,
+                clipboardTextWriter: isSelectingTitle
+                    ? ref.watch(clipboardTextWriterProvider)
+                    : null,
+                isCurrent: isSelectionCurrent,
+                onExitRequested: onExitInlineSelection,
+                child: Text(
+                  display.text(data.title),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.brightness == Brightness.dark
+                        ? palette.itemTitle
+                        : palette.title,
+                    fontWeight: FontWeight.w800,
+                    height: 1.24,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: 11),
@@ -1293,6 +1541,7 @@ class _BlogDetailCard extends ConsumerWidget {
                       radius: 17,
                       imageReferer: imageReferer,
                       compact: true,
+                      shouldAllowTap: () => !blocksNavigationTap(),
                     ),
                     const SizedBox(width: 9),
                   ],
@@ -1308,6 +1557,7 @@ class _BlogDetailCard extends ConsumerWidget {
                           ? data.authorName
                           : null,
                       metadata: date,
+                      shouldAllowTap: () => !blocksNavigationTap(),
                       metadataContent:
                           date.isNotEmpty || data.categoryLinks.isNotEmpty
                           ? BlogDetailMetadata(
@@ -1319,6 +1569,7 @@ class _BlogDetailCard extends ConsumerWidget {
                                     label: display.text(category.name),
                                     onTap: () {
                                       if (!context.mounted ||
+                                          blocksNavigationTap() ||
                                           ModalRoute.of(context)?.isCurrent ==
                                               false) {
                                         return;
@@ -1345,27 +1596,49 @@ class _BlogDetailCard extends ConsumerWidget {
             DefaultTextStyle.merge(
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: palette.body, height: 1.5),
-              child: ForumHtmlContentView(
-                html: display.html(data.bodyHtml),
-                sourceId: 'profile-blog-${data.blogId}',
-                useSharedReaderFont: true,
-                theme: const ForumHtmlRenderThemeFactory().fromNativeTheme(
-                  theme: theme,
+              child: ForumInlineSelectionScope(
+                key: Key('blog-inline-selection-article-${data.blogId}'),
+                active: isSelecting,
+                selectionSession: isSelecting
+                    ? inlineSelectionTarget?.session
+                    : null,
+                initialSelectionPosition: isSelecting
+                    ? inlineSelectionTarget?.initialSelectionPosition
+                    : null,
+                clipboardTextWriter: isSelecting
+                    ? ref.watch(clipboardTextWriterProvider)
+                    : null,
+                isCurrent: isSelectionCurrent,
+                onExitRequested: onExitInlineSelection,
+                child: ForumHtmlContentView(
+                  html: display.html(data.bodyHtml),
+                  sourceId: 'profile-blog-${data.blogId}',
+                  useSharedReaderFont: true,
+                  theme: const ForumHtmlRenderThemeFactory().fromNativeTheme(
+                    theme: theme,
+                  ),
+                  onOpenImage: isSelecting
+                      ? (_, _) => onExitInlineSelection()
+                      : (sequence, image) {
+                          if (blocksNavigationTap()) return;
+                          openBlogImageReader(
+                            context,
+                            ref,
+                            accountOwner: accountOwner,
+                            sequence: sequence,
+                            image: image,
+                            cacheOwnerId: data.blogId,
+                            referer: imageReferer,
+                          );
+                        },
+                  imageReferer: imageReferer,
+                  imageCacheOwnerId: data.blogId,
+                  contentImageKind: ForumImageKind.blogInline,
+                  onOpenLink: isSelecting
+                      ? (_) => onExitInlineSelection()
+                      : onOpenLink,
+                  linkBaseUri: linkBaseUri,
                 ),
-                onOpenImage: (sequence, image) => openBlogImageReader(
-                  context,
-                  ref,
-                  accountOwner: accountOwner,
-                  sequence: sequence,
-                  image: image,
-                  cacheOwnerId: data.blogId,
-                  referer: imageReferer,
-                ),
-                imageReferer: imageReferer,
-                imageCacheOwnerId: data.blogId,
-                contentImageKind: ForumImageKind.blogInline,
-                onOpenLink: onOpenLink,
-                linkBaseUri: linkBaseUri,
               ),
             ),
           ],
@@ -1384,6 +1657,11 @@ class _CommentCard extends ConsumerWidget {
     required this.palette,
     required this.imageReferer,
     required this.onAction,
+    required this.inlineSelectionTarget,
+    required this.onSelectText,
+    required this.onExitInlineSelection,
+    required this.isSelectionCurrent,
+    required this.blocksNavigationTap,
     required this.linkBaseUri,
     required this.onOpenLink,
   });
@@ -1394,6 +1672,16 @@ class _CommentCard extends ConsumerWidget {
   final Y300NativeContentColors palette;
   final String imageReferer;
   final ValueChanged<UserBlogCommentAction> onAction;
+  final _BlogInlineSelectionTarget? inlineSelectionTarget;
+  final void Function(
+    Offset? globalPosition,
+    Object accountOwner,
+    bool selectTitle,
+  )
+  onSelectText;
+  final VoidCallback onExitInlineSelection;
+  final bool Function() isSelectionCurrent;
+  final bool Function() blocksNavigationTap;
   final Uri? linkBaseUri;
   final ValueChanged<String> onOpenLink;
 
@@ -1404,16 +1692,19 @@ class _CommentCard extends ConsumerWidget {
       BlogContentSource.comment(comment),
     );
     final accountOwner = ref.watch(blogMutationBusProvider);
+    final isSelecting =
+        inlineSelectionTarget?.matchesComment(comment.commentId) == true;
     return BlogContentActions(
       article: article,
       comment: comment,
       capabilities: capabilities,
       displayHtml: display.html(comment.bodyHtml),
-      imageReferer: imageReferer,
-      linkBaseUri: linkBaseUri,
       onComment: (action, _) => onAction(action),
+      onSelectText: onSelectText,
       builder: (onOpenActions) => BlogSurface(
-        onLongPress: onOpenActions,
+        onLongPressStart: isSelecting
+            ? null
+            : (details) => onOpenActions(details.globalPosition),
         padding: const EdgeInsets.fromLTRB(
           ForumContentSpacing.postBodyHorizontal,
           ForumContentSpacing.postCardHeaderTop,
@@ -1437,6 +1728,7 @@ class _CommentCard extends ConsumerWidget {
                     radius: 17,
                     imageReferer: imageReferer,
                     compact: true,
+                    shouldAllowTap: () => !blocksNavigationTap(),
                   ),
                   const SizedBox(width: 9),
                 ],
@@ -1454,6 +1746,7 @@ class _CommentCard extends ConsumerWidget {
                             comment.publishedAtText != null
                         ? display.text(comment.publishedAtText!)
                         : '',
+                    shouldAllowTap: () => !blocksNavigationTap(),
                   ),
                 ),
               ],
@@ -1462,27 +1755,49 @@ class _CommentCard extends ConsumerWidget {
             DefaultTextStyle.merge(
               style: Theme.of(context).textTheme.bodyMedium
                   ?.copyWith(color: palette.body, height: 1.5),
-              child: ForumHtmlContentView(
-                html: display.html(comment.bodyHtml),
-                sourceId: 'profile-blog-comment-${comment.commentId}',
-                useSharedReaderFont: true,
-                theme: const ForumHtmlRenderThemeFactory().fromNativeTheme(
-                  theme: Theme.of(context),
+              child: ForumInlineSelectionScope(
+                key: Key('blog-inline-selection-comment-${comment.commentId}'),
+                active: isSelecting,
+                selectionSession: isSelecting
+                    ? inlineSelectionTarget?.session
+                    : null,
+                initialSelectionPosition: isSelecting
+                    ? inlineSelectionTarget?.initialSelectionPosition
+                    : null,
+                clipboardTextWriter: isSelecting
+                    ? ref.watch(clipboardTextWriterProvider)
+                    : null,
+                isCurrent: isSelectionCurrent,
+                onExitRequested: onExitInlineSelection,
+                child: ForumHtmlContentView(
+                  html: display.html(comment.bodyHtml),
+                  sourceId: 'profile-blog-comment-${comment.commentId}',
+                  useSharedReaderFont: true,
+                  theme: const ForumHtmlRenderThemeFactory().fromNativeTheme(
+                    theme: Theme.of(context),
+                  ),
+                  onOpenImage: isSelecting
+                      ? (_, _) => onExitInlineSelection()
+                      : (sequence, image) {
+                          if (blocksNavigationTap()) return;
+                          openBlogImageReader(
+                            context,
+                            ref,
+                            accountOwner: accountOwner,
+                            sequence: sequence,
+                            image: image,
+                            cacheOwnerId: comment.commentId,
+                            referer: imageReferer,
+                          );
+                        },
+                  imageReferer: imageReferer,
+                  imageCacheOwnerId: comment.commentId,
+                  contentImageKind: ForumImageKind.blogInline,
+                  onOpenLink: isSelecting
+                      ? (_) => onExitInlineSelection()
+                      : onOpenLink,
+                  linkBaseUri: linkBaseUri,
                 ),
-                onOpenImage: (sequence, image) => openBlogImageReader(
-                  context,
-                  ref,
-                  accountOwner: accountOwner,
-                  sequence: sequence,
-                  image: image,
-                  cacheOwnerId: comment.commentId,
-                  referer: imageReferer,
-                ),
-                imageReferer: imageReferer,
-                imageCacheOwnerId: comment.commentId,
-                contentImageKind: ForumImageKind.blogInline,
-                onOpenLink: onOpenLink,
-                linkBaseUri: linkBaseUri,
               ),
             ),
           ],
@@ -1499,6 +1814,7 @@ class _BlogAuthorMetadata extends StatelessWidget {
     required this.name,
     required this.metadata,
     this.metadataContent,
+    this.shouldAllowTap,
   });
 
   final Key authorKey;
@@ -1506,6 +1822,7 @@ class _BlogAuthorMetadata extends StatelessWidget {
   final String? name;
   final String metadata;
   final Widget? metadataContent;
+  final bool Function()? shouldAllowTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1520,6 +1837,7 @@ class _BlogAuthorMetadata extends StatelessWidget {
             key: authorKey,
             userId: userId,
             compact: true,
+            shouldAllowTap: shouldAllowTap,
             child: Text(
               name!,
               maxLines: 1,
@@ -1556,6 +1874,7 @@ class _ProfileBlogAvatar extends StatelessWidget {
     required this.radius,
     required this.imageReferer,
     this.compact = false,
+    this.shouldAllowTap,
   });
 
   final String? imageUrl;
@@ -1564,6 +1883,7 @@ class _ProfileBlogAvatar extends StatelessWidget {
   final double radius;
   final String imageReferer;
   final bool compact;
+  final bool Function()? shouldAllowTap;
 
   @override
   Widget build(BuildContext context) {
@@ -1573,6 +1893,7 @@ class _ProfileBlogAvatar extends StatelessWidget {
       userId: userId,
       alignment: Alignment.center,
       compact: compact,
+      shouldAllowTap: shouldAllowTap,
       child: ForumCachedAvatar(
         imageUrl: url,
         ownerId: ownerId.trim().isEmpty ? (url ?? 'unknown') : ownerId,

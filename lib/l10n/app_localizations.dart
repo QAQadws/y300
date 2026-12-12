@@ -5955,29 +5955,11 @@ abstract class AppLocalizations {
   /// **'正文渲染失败，可长按楼层复制正文或打开原帖查看'**
   String get threadHtmlRenderFailed;
 
-  /// No description provided for @threadSelectionCopyTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择复制'**
-  String get threadSelectionCopyTitle;
-
   /// No description provided for @selectionOpenForumLink.
   ///
   /// In zh, this message translates to:
   /// **'打开链接'**
   String get selectionOpenForumLink;
-
-  /// No description provided for @inlineSelectionActiveHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在选择文本'**
-  String get inlineSelectionActiveHint;
-
-  /// No description provided for @inlineSelectionDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'完成'**
-  String get inlineSelectionDone;
 
   /// No description provided for @threadDetailScrollTop.
   ///

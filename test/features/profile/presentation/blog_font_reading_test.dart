@@ -153,7 +153,7 @@ void main() {
 
   for (final comment in [false, true]) {
     testWidgets(
-      '${comment ? 'comment' : 'article'} copy follows font changes and deletion across routes',
+      '${comment ? 'comment' : 'article'} inline selection follows font changes and deletion',
       (tester) async {
         final host = _Host();
         host.preferences.value = host.preferences.value.copyWith(
@@ -165,28 +165,34 @@ void main() {
         await host.pump(tester);
         final source = comment ? _commentSource : _articleSource;
         await _ready(tester, source, FontIdentity.runtimeFamily(_first.id));
-        await _openCopyPage(tester, comment: comment);
-        final page = find.byKey(const Key('blog-selection-copy-page'));
+        await _openInlineSelection(tester, comment: comment);
+        final scope = find.byKey(
+          Key(
+            comment
+                ? 'blog-inline-selection-comment-31'
+                : 'blog-inline-selection-article-11',
+          ),
+        );
         await _ready(
           tester,
           source,
           FontIdentity.runtimeFamily(_first.id),
-          within: page,
+          within: scope,
         );
         final body = find.descendant(
-          of: page,
+          of: scope,
           matching: find.byKey(Key('forum-html-renderer-$source')),
         );
         final bodyElement = tester.element(body);
         final selection = find.descendant(
-          of: page,
+          of: scope,
           matching: find.byType(SelectionArea),
         );
         final selectionElement = tester.element(selection);
         final document = _renderer(
           tester,
           source,
-          within: page,
+          within: scope,
         ).preparedDocument;
         final fontReady = Completer<void>();
         host.runtime.gates[_second.id] = fontReady;
@@ -196,7 +202,7 @@ void main() {
           () => host.runtime.requested.contains(_second.id),
         );
         expect(
-          _renderer(tester, source, within: page).textStyle!.fontFamily,
+          _renderer(tester, source, within: scope).textStyle!.fontFamily,
           FontIdentity.runtimeFamily(_first.id),
         );
         fontReady.complete();
@@ -205,12 +211,12 @@ void main() {
           tester,
           source,
           FontIdentity.runtimeFamily(_second.id),
-          within: page,
+          within: scope,
         );
         await tester.runAsync(() => host.service.deleteFont(_second.id));
-        await _ready(tester, source, null, within: page);
+        await _ready(tester, source, null, within: scope);
         expect(
-          _renderer(tester, source, within: page).preparedDocument,
+          _renderer(tester, source, within: scope).preparedDocument,
           same(document),
         );
         expect(tester.element(body), same(bodyElement));
@@ -218,8 +224,9 @@ void main() {
         expect(host.preferences.value.fontFamily, FontIdentity.system);
         expect(host.preferences.value.typography.fontScale, 1.4);
 
-        Navigator.of(tester.element(page)).pop();
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
+        expect(find.byType(SelectionArea), findsNothing);
         await _ready(tester, _articleSource, null);
         await _ready(tester, _commentSource, null);
         expect(host.details.queries, hasLength(1));
@@ -281,7 +288,10 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() ready) async {
   fail('Blog body did not reach the requested font state');
 }
 
-Future<void> _openCopyPage(WidgetTester tester, {required bool comment}) async {
+Future<void> _openInlineSelection(
+  WidgetTester tester, {
+  required bool comment,
+}) async {
   final card = find.byKey(
     Key(comment ? 'profile-blog-comment-31' : 'blog-detail-card'),
   );

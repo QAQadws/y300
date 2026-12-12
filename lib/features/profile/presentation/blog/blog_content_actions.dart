@@ -6,7 +6,6 @@ import 'package:y300/features/profile/data/providers/profile_read_providers.dart
 import 'package:y300/features/profile/presentation/blog/blog_action_page.dart';
 import 'package:y300/features/profile/presentation/blog/blog_comment_page.dart';
 import 'package:y300/features/profile/presentation/blog/blog_read_providers.dart';
-import 'package:y300/features/profile/presentation/blog/blog_selection_copy_page.dart';
 import 'package:y300/features/thread/domain/services/thread_post_body_plain_text_extractor.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/forum_content_action_sheet.dart';
@@ -26,9 +25,8 @@ class BlogContentActions extends ConsumerStatefulWidget {
     required this.article,
     required this.capabilities,
     required this.displayHtml,
-    required this.imageReferer,
-    required this.linkBaseUri,
     required this.onComment,
+    required this.onSelectText,
     required this.builder,
     this.comment,
     this.onArticleAction,
@@ -37,10 +35,17 @@ class BlogContentActions extends ConsumerStatefulWidget {
   final UserBlogDetailData article;
   final UserBlogDetailReadCapabilities? capabilities;
   final String displayHtml;
-  final String imageReferer;
-  final Uri? linkBaseUri;
   final void Function(UserBlogCommentAction, UserBlogComment?) onComment;
-  final Widget Function(VoidCallback onOpenActions) builder;
+  final void Function(
+    Offset? globalPosition,
+    Object accountOwner,
+    bool selectTitle,
+  )
+  onSelectText;
+  final Widget Function(
+    void Function([Offset? globalPosition, bool selectTitle]) onOpenActions,
+  )
+  builder;
   final UserBlogComment? comment;
   final ValueChanged<UserBlogAction>? onArticleAction;
 
@@ -171,7 +176,10 @@ class _BlogContentActionsState extends ConsumerState<BlogContentActions> {
     return result;
   }
 
-  Future<void> _openActions() async {
+  Future<void> _openActions([
+    Offset? globalPosition,
+    bool selectTitle = false,
+  ]) async {
     if (!mounted || _opening || ModalRoute.of(context)?.isCurrent == false) {
       return;
     }
@@ -218,19 +226,7 @@ class _BlogContentActionsState extends ConsumerState<BlogContentActions> {
         case _BlogContentAction.unpin:
           widget.onArticleAction?.call(UserBlogAction.unpin);
         case _BlogContentAction.selectCopy:
-          final page = BlogSelectionCopyPage(
-            displayHtml: widget.displayHtml,
-            accountOwner: owner,
-            sourceId: comment == null
-                ? 'profile-blog-${widget.article.blogId}'
-                : 'profile-blog-comment-${comment.commentId}',
-            cacheOwnerId: comment?.commentId ?? widget.article.blogId,
-            imageReferer: widget.imageReferer,
-            linkBaseUri: widget.linkBaseUri,
-          );
-          await Navigator.of(
-            context,
-          ).push<void>(MaterialPageRoute(builder: (_) => page));
+          widget.onSelectText(globalPosition, owner, selectTitle);
         case _BlogContentAction.copyAll:
           final text = const ThreadPostBodyPlainTextExtractor().extractHtml(
             widget.displayHtml,

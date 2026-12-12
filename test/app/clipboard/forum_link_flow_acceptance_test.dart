@@ -21,6 +21,7 @@ import 'package:y300/features/profile/presentation/profile_blog_page.dart';
 import 'package:y300/features/thread/data/providers/thread_repository_providers.dart';
 import 'package:y300/features/thread/domain/repositories/thread_post_locator.dart';
 import 'package:y300/features/thread/domain/services/thread_post_navigation_session.dart';
+import 'package:y300/features/thread/presentation/models/thread_inline_selection_target.dart';
 import 'package:y300/features/thread/presentation/services/thread_post_actions.dart';
 import 'package:y300/features/thread/presentation/services/thread_post_navigation.dart';
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
@@ -251,8 +252,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(fixture.writes, [thread]);
       expect(fixture.reader.text, thread);
-      fixture.navigator.currentState!.pop();
-      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pumpAndSettle();
@@ -349,6 +349,7 @@ final class _Fixture {
   final _Observer observer = _Observer();
   final navigator = GlobalKey<NavigatorState>();
   final session = ThreadPostNavigationSession();
+  final selectionSession = ThreadPostNavigationSession();
   final writes = <String>[];
   final webViewLaunches = <ForumWebViewLaunchConfig>[];
 
@@ -358,9 +359,11 @@ final class _Fixture {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
       session.dispose();
+      selectionSession.dispose();
       container.dispose();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     });
+    ThreadInlineSelectionTarget? inlineSelectionTarget;
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
@@ -375,52 +378,77 @@ final class _Fixture {
             isReady: true,
             allowPrompt: allowPrompt,
             builder: (context) => Scaffold(
-              body: Consumer(
-                builder: (context, ref, _) {
-                  final navigation = ThreadPostNavigation(
-                    context: context,
-                    ref: ref,
-                    tid: '100',
-                    imageReferer: null,
-                    isCurrent: () => context.mounted,
-                    routeSession: session,
-                  );
-                  return ThreadDetailContent(
-                    state: ThreadDetailPageState.initial(
+              body: StatefulBuilder(
+                builder: (context, setState) => Consumer(
+                  builder: (context, ref, _) {
+                    final navigation = ThreadPostNavigation(
+                      context: context,
+                      ref: ref,
                       tid: '100',
-                      subject: 'synthetic fixture',
-                    ).copyWith(posts: [post]),
-                    imageReferer: '',
-                    onLoadPreviousPage: () {},
-                    onLoadNextPage: () {},
-                    onLoadPageNumber: (_) {},
-                    onOpenAuthorProfile: (_) {},
-                    onOpenCommentAuthorProfile: (_) {},
-                    onCopyActionUrl: (_, _) {},
-                    onOpenPostLink: navigation.openLink,
-                    onOpenPostActions: (_) => unawaited(
-                      ThreadPostActions(
-                        context: context,
-                        ref: ref,
-                        target: const ThreadPostActionContext(
-                          tid: '100',
-                          fid: '33',
-                          subject: 'synthetic fixture',
-                          page: 1,
-                          capabilities: null,
+                      imageReferer: null,
+                      isCurrent: () => context.mounted,
+                      routeSession: session,
+                    );
+                    final selectionNavigation = ThreadPostNavigation(
+                      context: context,
+                      ref: ref,
+                      tid: '100',
+                      imageReferer: null,
+                      isCurrent: () => context.mounted,
+                      routeSession: selectionSession,
+                    );
+                    return ThreadDetailContent(
+                      state: ThreadDetailPageState.initial(
+                        tid: '100',
+                        subject: 'synthetic fixture',
+                      ).copyWith(posts: [post]),
+                      imageReferer: '',
+                      onLoadPreviousPage: () {},
+                      onLoadNextPage: () {},
+                      onLoadPageNumber: (_) {},
+                      onOpenAuthorProfile: (_) {},
+                      onOpenCommentAuthorProfile: (_) {},
+                      onCopyActionUrl: (_, _) {},
+                      onOpenPostLink: navigation.openLink,
+                      onOpenPostActions: (_) {},
+                      onOpenPostActionsWithTrigger: (trigger) => unawaited(
+                        ThreadPostActions(
+                          context: context,
+                          ref: ref,
+                          target: const ThreadPostActionContext(
+                            tid: '100',
+                            fid: '33',
+                            subject: 'synthetic fixture',
+                            page: 1,
+                            capabilities: null,
+                          ),
+                          isCurrent: () => context.mounted,
+                          imageReferer: null,
+                        ).show(
+                          sourcePost: post,
+                          displayPost: post,
+                          onSelectText: () => setState(() {
+                            inlineSelectionTarget = ThreadInlineSelectionTarget(
+                              pid: post.pid,
+                              zone: trigger.zone,
+                              chunkOrdinal: trigger.chunkOrdinal,
+                              session: Object(),
+                              initialSelectionPosition: trigger.globalPosition,
+                            );
+                          }),
                         ),
-                        isCurrent: () => context.mounted,
-                        imageReferer: null,
-                        selectionRenderPreparer:
-                            const DefaultForumHtmlRenderPreparer(
-                              enablePlainTextLinks: true,
-                            ),
-                      ).show(sourcePost: post, displayPost: post),
-                    ),
-                    onTogglePollOption: (_, _) {},
-                    onSubmitPollVote: (_) {},
-                  );
-                },
+                      ),
+                      inlineSelectionTarget: inlineSelectionTarget,
+                      onExitInlineSelection: () =>
+                          setState(() => inlineSelectionTarget = null),
+                      onOpenSelectedPostLink:
+                          selectionNavigation.openSelectedLink,
+                      isSelectionCurrent: () => context.mounted,
+                      onTogglePollOption: (_, _) {},
+                      onSubmitPollVote: (_) {},
+                    );
+                  },
+                ),
               ),
               bottomNavigationBar: const SizedBox(height: 56),
             ),
@@ -513,13 +541,13 @@ Future<void> _selectAll(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-String _openLabel(WidgetTester tester) => AppLocalizations.of(
-  tester.element(find.byType(SelectionArea)),
-).selectionOpenForumLink;
+String _openLabel(WidgetTester tester) =>
+    AppLocalizations.of(tester.element(find.byType(SelectionArea)))
+        .selectionOpenForumLink;
 
-String _copyLabel(WidgetTester tester) => MaterialLocalizations.of(
-  tester.element(find.byType(SelectionArea)),
-).copyButtonLabel;
+String _copyLabel(WidgetTester tester) =>
+    MaterialLocalizations.of(tester.element(find.byType(SelectionArea)))
+        .copyButtonLabel;
 
 final class _Reader implements ClipboardTextReader {
   String? text;

@@ -54,10 +54,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SelectionArea), findsOneWidget);
-      expect(
-        find.byKey(const Key('forum-inline-selection-highlight')),
-        findsOneWidget,
-      );
       expect(lifecycle.initCount, 1);
       expect(lifecycle.disposeCount, 0);
       expect(find.text('expanded:true'), findsOneWidget);
@@ -77,7 +73,7 @@ void main() {
   );
 
   _testForPlatform(
-    'entering active mode with initialSelectionPosition auto-selects word, shows toolbar, and keeps later Select All intact',
+    'entering active mode with initialSelectionPosition selects the tapped short paragraph, shows toolbar, and keeps later Select All intact',
     (tester) async {
       final harnessKey = GlobalKey<_InlineHarnessState>();
       final writer = _ControlledWriter();
@@ -90,7 +86,10 @@ void main() {
               child: _InlineHarness(
                 key: harnessKey,
                 writer: writer,
-                child: const Text('alpha beta gamma', key: _bodyKey),
+                child: const Text(
+                  'alpha beta gamma\nsecond paragraph here',
+                  key: _bodyKey,
+                ),
               ),
             ),
           ),
@@ -98,7 +97,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final betaCenter = _charCenter(tester, 7); // inside 'beta'
+      final betaCenter = _charCenter(tester, 7); // inside first paragraph
       harnessKey.currentState!.setActive(
         true,
         initialPosition: betaCenter,
@@ -106,19 +105,151 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(_selectedText(tester), 'beta');
+      expect(_selectedText(tester), 'alpha beta gamma');
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
 
-      // Subsequent Select All must select the full content, not re-run initial word selection.
+      // Subsequent Select All must select the full content across paragraphs.
       final region = _region(tester);
       region.selectAll(SelectionChangedCause.toolbar);
       await tester.pumpAndSettle();
-      expect(_selectedText(tester), 'alpha beta gamma');
+      expect(_selectedText(tester), 'alpha beta gamma\nsecond paragraph here');
     },
   );
 
   _testForPlatform(
-    'initialSelectionPosition outside text does not crash or trigger accidental select-all',
+    'long paragraphs over the short-paragraph threshold auto-select the tapped visual line instead of the whole wall of text',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      final longParagraph = List<String>.generate(
+        28,
+        (i) => 'segment$i',
+      ).join(' ');
+      expect(longParagraph.length, greaterThan(160));
+
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 420,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: _InlineHarness(
+                  key: harnessKey,
+                  child: Text(longParagraph, key: _bodyKey),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final targetOffset = longParagraph.indexOf('segment10') + 3;
+      harnessKey.currentState!.setActive(
+        true,
+        initialPosition: _charCenter(tester, targetOffset),
+        session: Object(),
+      );
+      await tester.pumpAndSettle();
+
+      final selected = _selectedText(tester).trim();
+      expect(selected, contains('segment10'));
+      expect(selected.length, greaterThan('segment10'.length));
+      expect(selected.length, lessThan(longParagraph.length));
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    },
+  );
+
+  _testForPlatform(
+    'long paragraph visual-line selection at its first or last character does not spill into adjacent paragraphs',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      const longKey = ValueKey('long-middle-paragraph');
+      final longParagraph = List<String>.generate(
+        28,
+        (i) => 'segment$i',
+      ).join(' ');
+
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 420,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: _InlineHarness(
+                  key: harnessKey,
+                  child: Column(
+                    key: _bodyKey,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('previous sibling paragraph'),
+                      Text(longParagraph, key: longKey),
+                      const Text('next sibling paragraph'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Offset charLeftEdge(int offset) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(longKey),
+            matching: find.byType(RichText),
+          ),
+        );
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: offset, extentOffset: offset + 1),
+        );
+        return paragraph.localToGlobal(boxes.first.toRect().centerLeft);
+      }
+
+      Offset charRightEdge(int offset) {
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(longKey),
+            matching: find.byType(RichText),
+          ),
+        );
+        final boxes = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: offset, extentOffset: offset + 1),
+        );
+        return paragraph.localToGlobal(boxes.first.toRect().centerRight);
+      }
+
+      // First character left edge (offset 0) must stay inside longParagraph.
+      harnessKey.currentState!.setActive(
+        true,
+        initialPosition: charLeftEdge(0),
+        session: Object(),
+      );
+      await tester.pumpAndSettle();
+      final firstLine = _selectedText(tester).trim();
+      expect(firstLine, startsWith('segment0'));
+      expect(firstLine, isNot(contains('previous')));
+      expect(firstLine.length, lessThan(longParagraph.length));
+
+      // Last character right edge must stay inside longParagraph.
+      harnessKey.currentState!.setActive(
+        true,
+        initialPosition: charRightEdge(longParagraph.length - 1),
+        session: Object(),
+      );
+      await tester.pumpAndSettle();
+      final lastLine = _selectedText(tester).trim();
+      expect(lastLine, endsWith('segment27'));
+      expect(lastLine, isNot(contains('next')));
+      expect(lastLine.length, lessThan(longParagraph.length));
+    },
+  );
+
+  _testForPlatform(
+    'initialSelectionPosition outside scope clamps to nearest interior paragraph so toolbar always appears',
     (tester) async {
       final harnessKey = GlobalKey<_InlineHarnessState>();
 
@@ -149,8 +280,69 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(SelectionArea), findsOneWidget);
-      expect(_selectedText(tester), isEmpty);
-      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+      expect(_selectedText(tester), 'alpha beta');
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    },
+  );
+
+  _testForPlatform(
+    'clearing an established selection exits inline mode automatically and empty non-text scope exits instead of trapping state',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      var exitCalls = 0;
+
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _InlineHarness(
+                key: harnessKey,
+                onExit: () => exitCalls++,
+                child: const Text('alpha beta\ngamma delta', key: _bodyKey),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      harnessKey.currentState!.setActive(
+        true,
+        initialPosition: _charCenter(tester, 2),
+        session: Object(),
+      );
+      await tester.pumpAndSettle();
+      expect(_selectedText(tester), 'alpha beta');
+
+      // Tapping unselected text inside the active scope collapses the selection
+      // (start == end) via SelectableRegion._collapseSelectionAt and exits cleanly.
+      await tester.tapAt(_charCenter(tester, 14));
+      await tester.pumpAndSettle();
+      expect(exitCalls, 1);
+      expect(harnessKey.currentState!.active, isFalse);
+      expect(find.byType(SelectionArea), findsNothing);
+
+      // Activating a pure non-text child (e.g. image-only post) exits cleanly.
+      final emptyKey = GlobalKey<_InlineHarnessState>();
+      var emptyExits = 0;
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: _InlineHarness(
+              key: emptyKey,
+              onExit: () => emptyExits++,
+              child: const SizedBox(width: 120, height: 80),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      emptyKey.currentState!.setActive(true, session: Object());
+      await tester.pumpAndSettle();
+      expect(emptyExits, 1);
+      expect(emptyKey.currentState!.active, isFalse);
+      expect(find.byType(SelectionArea), findsNothing);
     },
   );
 
@@ -185,12 +377,12 @@ void main() {
         session: Object(),
       );
       await tester.pumpAndSettle();
-      expect(_selectedText(tester), 'beta');
+      expect(_selectedText(tester), 'alpha beta gamma');
 
       // First Copy fails -> keep selection mode & toolbar alive.
       _copyItem(tester).onPressed!();
       await tester.pump();
-      expect(writer.writes, ['beta']);
+      expect(writer.writes, ['alpha beta gamma']);
       writer.completions.single.completeError(
         PlatformException(code: 'write_failed'),
       );
@@ -199,13 +391,13 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(exitCalls, 0);
       expect(harnessKey.currentState!.active, isTrue);
-      expect(_selectedText(tester), 'beta');
+      expect(_selectedText(tester), 'alpha beta gamma');
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
 
       // Retry Copy succeeds -> clear selection & auto-exit.
       _copyItem(tester).onPressed!();
       await tester.pump();
-      expect(writer.writes, ['beta', 'beta']);
+      expect(writer.writes, ['alpha beta gamma', 'alpha beta gamma']);
       writer.completions.last.complete();
       await tester.pumpAndSettle();
 
@@ -256,7 +448,7 @@ void main() {
         session: Object(),
       );
       await tester.pumpAndSettle();
-      expect(_selectedText(tester), 'alpha');
+      expect(_selectedText(tester), 'alpha beta');
 
       await tester.tap(
         find.text(
@@ -266,7 +458,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(writes, hasLength(1));
-      expect(writes.single.arguments, {'text': 'alpha'});
+      expect(writes.single.arguments, {'text': 'alpha beta'});
       expect(exitCalls, 1);
       expect(harnessKey.currentState!.active, isFalse);
       expect(find.byType(SelectionArea), findsNothing);
@@ -336,6 +528,54 @@ void main() {
   );
 
   _testForPlatform(
+    'a no-op onExitRequested during Open does not prevent a later manual deactivation from retiring the lease',
+    (tester) async {
+      final completion = Completer<void>();
+      bool Function()? lease;
+      var active = true;
+      late StateSetter updateHost;
+
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                updateHost = setState;
+                return ForumInlineSelectionScope(
+                  active: active,
+                  resolveForumLink: (text) => text == _forumUrl ? text : null,
+                  onOpenForumLink: (_, isCurrent) {
+                    lease = isCurrent;
+                    return completion.future;
+                  },
+                  // Deliberately leaves `active` true during Open.
+                  onExitRequested: () {},
+                  child: const Text(_forumUrl, key: _bodyKey),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      _region(tester).selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+      _toolbar(tester).buttonItems!.last.onPressed!();
+      await tester.pumpAndSettle();
+      expect(lease!(), isTrue);
+
+      // A later manual deactivation must still retire the pending open lease.
+      updateHost(() => active = false);
+      await tester.pumpAndSettle();
+      expect(lease!(), isFalse);
+
+      completion.complete();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  _testForPlatform(
     'short tap outside exits selection mode while vertical drag outside keeps selection alive',
     (tester) async {
       final harnessKey = GlobalKey<_InlineHarnessState>();
@@ -375,7 +615,7 @@ void main() {
         session: Object(),
       );
       await tester.pumpAndSettle();
-      expect(_selectedText(tester), 'beta');
+      expect(_selectedText(tester), 'alpha beta gamma');
 
       // Drag outside (like scrolling a list) must NOT exit selection mode.
       await tester.drag(
@@ -385,7 +625,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(exitCalls, 0);
       expect(harnessKey.currentState!.active, isTrue);
-      expect(_selectedText(tester), 'beta');
+      expect(_selectedText(tester), 'alpha beta gamma');
 
       // Short tap outside exits selection mode.
       await tester.tap(find.byKey(const ValueKey('outside-area')));
@@ -476,9 +716,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Collapse stayed expanded and 'beta' was auto-selected with toolbar open.
+      // Collapse stayed expanded and the tapped short paragraph was selected.
       expect(expandedText, findsOneWidget);
-      expect(_selectedText(tester), 'beta');
+      expect(_selectedText(tester), 'alpha beta gamma');
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
 
       // Copying exits inline selection while keeping the collapse panel expanded.
@@ -486,7 +726,7 @@ void main() {
       writer.completions.single.complete();
       await tester.pumpAndSettle();
 
-      expect(writer.writes, ['beta']);
+      expect(writer.writes, ['alpha beta gamma']);
       expect(harnessKey.currentState!.active, isFalse);
       expect(expandedText, findsOneWidget);
     },
@@ -562,12 +802,12 @@ void main() {
         LocalizedTestApp(
           home: Scaffold(
             body: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(24, 120, 24, 24),
               child: _InlineHarness(
                 key: harnessKey,
                 writer: writer,
                 onExit: () => exitCalls++,
-                child: const Text('first second', key: _bodyKey),
+                child: const Text('first\nsecond', key: _bodyKey),
               ),
             ),
           ),
@@ -614,7 +854,7 @@ void main() {
               padding: const EdgeInsets.all(24),
               child: _InlineHarness(
                 key: harnessKey,
-                child: const Text('alpha beta gamma', key: _bodyKey),
+                child: const Text('alpha beta\ngamma delta', key: _bodyKey),
               ),
             ),
           ),
@@ -628,7 +868,7 @@ void main() {
         session: Object(),
       );
       await tester.pumpAndSettle();
-      expect(_selectedText(tester), 'alpha');
+      expect(_selectedText(tester), 'alpha beta');
 
       harnessKey.currentState!.setActive(
         true,
@@ -636,7 +876,7 @@ void main() {
         session: Object(),
       );
       await tester.pumpAndSettle();
-      expect(_selectedText(tester), 'gamma');
+      expect(_selectedText(tester), 'gamma delta');
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
     },
   );
@@ -701,6 +941,305 @@ void main() {
       expect(harnessKey.currentState!.active, isFalse);
     },
   );
+
+  _testForPlatform(
+    'custom menu preserves default item types, labels and order before localized Open',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      final writer = _ControlledWriter();
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: _InlineHarness(
+              key: harnessKey,
+              writer: writer,
+              resolver: (text) => text == _forumUrl ? text : null,
+              open: (_, _) async {},
+              child: const Text(_forumUrl, key: _bodyKey),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      harnessKey.currentState!.setActive(true, session: Object());
+      await tester.pumpAndSettle();
+      _region(tester).selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+
+      final region = _region(tester);
+      final toolbar = _toolbar(tester);
+      final defaults = region.contextMenuButtonItems;
+      final actual = toolbar.buttonItems!.take(defaults.length).toList();
+      expect(
+        actual.map((item) => item.type),
+        defaults.map((item) => item.type),
+      );
+      expect(
+        actual.map((item) => item.label),
+        defaults.map((item) => item.label),
+      );
+      expect(toolbar.buttonItems, hasLength(defaults.length + 1));
+      expect(toolbar.buttonItems!.last.type, ContextMenuButtonType.custom);
+      expect(
+        toolbar.buttonItems!.last.label,
+        AppLocalizations.of(region.context).selectionOpenForumLink,
+      );
+      expect(writer.writes, isEmpty);
+    },
+  );
+
+  _testForPlatform(
+    'Copy writes once while pending and clears Android selection when exitOnCopy is false',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      final writer = _ControlledWriter();
+      const text = '分享 😀 $_forumUrl\n';
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: _InlineHarness(
+              key: harnessKey,
+              writer: writer,
+              exitOnCopy: false,
+              child: const Text(text, key: _bodyKey),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      harnessKey.currentState!.setActive(true, session: Object());
+      await tester.pumpAndSettle();
+      _region(tester).selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+
+      final copy = _copyItem(tester);
+      copy.onPressed!();
+      copy.onPressed!();
+      await tester.pump();
+      expect(writer.writes, [text]);
+      expect(_selectedText(tester), text);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+
+      writer.completions.single.complete();
+      await tester.pumpAndSettle();
+      expect(writer.writes, [text]);
+      expect(_selectedText(tester), isEmpty);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+    },
+  );
+
+  _testForPlatform('same text at a different position retires the old menu', (
+    tester,
+  ) async {
+    final harnessKey = GlobalKey<_InlineHarnessState>();
+    final writer = _ControlledWriter();
+    await tester.pumpWidget(
+      LocalizedTestApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 120, 24, 24),
+            child: _InlineHarness(
+              key: harnessKey,
+              writer: writer,
+              exitOnCopy: false,
+              child: const Text('same\nother\nsame', key: _bodyKey),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    harnessKey.currentState!.setActive(
+      true,
+      initialPosition: _charCenter(tester, 1),
+      session: Object(),
+    );
+    await tester.pumpAndSettle();
+    final oldCopy = _copyItem(tester);
+    expect(_selectedText(tester), 'same');
+
+    await tester.longPressAt(_charCenter(tester, 12));
+    await tester.pumpAndSettle();
+    expect(_selectedText(tester), 'same');
+
+    oldCopy.onPressed!();
+    expect(writer.writes, isEmpty);
+    _copyItem(tester).onPressed!();
+    expect(writer.writes, ['same']);
+    writer.completions.single.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  _testForPlatform(
+    'removed scope rejects saved menu actions and ignores late Copy completion',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      final writer = _ControlledWriter();
+      final opened = <String>[];
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: _InlineHarness(
+              key: harnessKey,
+              writer: writer,
+              resolver: (text) => text,
+              open: (url, _) async => opened.add(url),
+              child: const Text(_forumUrl, key: _bodyKey),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      harnessKey.currentState!.setActive(true, session: Object());
+      await tester.pumpAndSettle();
+      _region(tester).selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+
+      final copy = _copyItem(tester);
+      final open = _toolbar(tester).buttonItems!.last;
+      copy.onPressed!();
+      await tester.pumpWidget(const LocalizedTestApp(home: SizedBox.shrink()));
+      await tester.pumpAndSettle();
+
+      copy.onPressed!();
+      open.onPressed!();
+      writer.completions.single.complete();
+      await tester.pumpAndSettle();
+      expect(writer.writes, [_forumUrl]);
+      expect(opened, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  _testForPlatform(
+    'saved Open rechecks current selection and local classification without navigation',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      final opened = <String>[];
+      var eligible = true;
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: _InlineHarness(
+              key: harnessKey,
+              resolver: (text) => eligible ? text : null,
+              open: (url, _) async => opened.add(url),
+              exitOnOpenLink: false,
+              exitOnSelectionCleared: false,
+              child: const Text(_forumUrl, key: _bodyKey),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      harnessKey.currentState!.setActive(true, session: Object());
+      await tester.pumpAndSettle();
+      _region(tester).selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+
+      final open = _toolbar(tester).buttonItems!.last;
+      eligible = false;
+      open.onPressed!();
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(_selectedText(tester), _forumUrl);
+
+      eligible = true;
+      _region(tester).clearSelection();
+      await tester.pumpAndSettle();
+      _region(tester).selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+      open.onPressed!();
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(_selectedText(tester), _forumUrl);
+    },
+  );
+
+  _testForPlatform('source validity gates saved Copy and Open actions', (
+    tester,
+  ) async {
+    final harnessKey = GlobalKey<_InlineHarnessState>();
+    var current = true;
+    final writer = _ControlledWriter();
+    final opened = <String>[];
+    await tester.pumpWidget(
+      LocalizedTestApp(
+        home: Scaffold(
+          body: _InlineHarness(
+            key: harnessKey,
+            writer: writer,
+            resolver: (text) => text,
+            open: (url, _) async => opened.add(url),
+            isCurrent: () => current,
+            child: const Text(_forumUrl, key: _bodyKey),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    harnessKey.currentState!.setActive(true, session: Object());
+    await tester.pumpAndSettle();
+    _region(tester).selectAll(SelectionChangedCause.toolbar);
+    await tester.pumpAndSettle();
+
+    final copy = _copyItem(tester);
+    final open = _toolbar(tester).buttonItems!.last;
+    current = false;
+    copy.onPressed!();
+    open.onPressed!();
+    await tester.pump();
+    expect(writer.writes, isEmpty);
+    expect(opened, isEmpty);
+    expect(_selectedText(tester), _forumUrl);
+  });
+
+  for (final platform in [
+    TargetPlatform.iOS,
+    TargetPlatform.windows,
+    TargetPlatform.fuchsia,
+  ]) {
+    _testForPlatform(
+      'successful Copy preserves ${platform.name} selection cleanup semantics when exitOnCopy is false',
+      (tester) async {
+        final harnessKey = GlobalKey<_InlineHarnessState>();
+        final writer = _ControlledWriter();
+        await tester.pumpWidget(
+          LocalizedTestApp(
+            home: Scaffold(
+              body: _InlineHarness(
+                key: harnessKey,
+                writer: writer,
+                exitOnCopy: false,
+                child: const Text('first second', key: _bodyKey),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        harnessKey.currentState!.setActive(true, session: Object());
+        await tester.pumpAndSettle();
+        _region(tester).selectAll(SelectionChangedCause.toolbar);
+        await tester.pumpAndSettle();
+
+        _copyItem(tester).onPressed!();
+        expect(_selectedText(tester), 'first second');
+        writer.completions.single.complete();
+        await tester.pumpAndSettle();
+
+        expect(writer.writes, ['first second']);
+        expect(
+          _selectedText(tester),
+          platform == TargetPlatform.fuchsia ? isEmpty : 'first second',
+        );
+        expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+      platform: platform,
+    );
+  }
 }
 
 void _testForPlatform(
@@ -768,6 +1307,10 @@ class _InlineHarness extends StatefulWidget {
     this.writer,
     this.resolver,
     this.open,
+    this.isCurrent,
+    this.exitOnCopy = true,
+    this.exitOnOpenLink = true,
+    this.exitOnSelectionCleared = true,
     this.onExit,
   });
 
@@ -775,6 +1318,10 @@ class _InlineHarness extends StatefulWidget {
   final ClipboardTextWriter? writer;
   final String? Function(String)? resolver;
   final ForumSelectionLinkOpener? open;
+  final bool Function()? isCurrent;
+  final bool exitOnCopy;
+  final bool exitOnOpenLink;
+  final bool exitOnSelectionCleared;
   final VoidCallback? onExit;
 
   @override
@@ -814,6 +1361,10 @@ class _InlineHarnessState extends State<_InlineHarness> {
       clipboardTextWriter: widget.writer,
       resolveForumLink: widget.resolver,
       onOpenForumLink: widget.open,
+      isCurrent: widget.isCurrent,
+      exitOnCopy: widget.exitOnCopy,
+      exitOnOpenLink: widget.exitOnOpenLink,
+      exitOnSelectionCleared: widget.exitOnSelectionCleared,
       onExitRequested: _handleExit,
       child: widget.child,
     );

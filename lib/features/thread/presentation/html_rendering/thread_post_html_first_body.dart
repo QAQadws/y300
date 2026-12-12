@@ -499,8 +499,11 @@ class _ThreadPostHtmlFirstBodyState
               widget.onOpenPostLink(url);
               return true;
             },
-            onTapImage: (request) =>
-                _handleTapImage(request, preparedDocument.sequence),
+            onTapImage:
+                widget.onOpenPostImage == null && widget.onImageFallback == null
+                ? null
+                : (request) =>
+                      _handleTapImage(request, preparedDocument.sequence),
             onImageLayoutShift: widget.onImageLayoutShift,
           ),
         ),

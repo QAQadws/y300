@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:y300/app/content_rendering/native_forum_html_render_theme_factory.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
 import 'package:y300/features/fonts/domain/repositories/font_library_repository.dart';
 import 'package:y300/features/fonts/domain/services/font_runtime_loader.dart';
@@ -13,11 +14,13 @@ import 'package:y300/features/thread/domain/models/thread_post_target.dart';
 import 'package:y300/features/thread/domain/contracts/thread_body_reading_observer.dart';
 import 'package:y300/features/thread/presentation/services/thread_body_reading_coordinator.dart';
 import 'package:y300/features/thread/presentation/services/thread_detail_quick_scroll_coordinator.dart';
-import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_selection_copy_page.dart';
+import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_first_body.dart';
 import 'package:y300/features/thread/presentation/thread_detail_state.dart';
 import 'package:y300/features/thread/presentation/thread_detail_content_projection.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_widgets.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_entry_reveal.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_inline_body_selection_scope.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 
@@ -1077,7 +1080,7 @@ void main() {
 
   for (final sample in ['BR', 'rich BR', 'color BR', 'P']) {
     testWidgets(
-      'a wrapped $sample post is lazy in the thread and complete on the copy page',
+      'a wrapped $sample post is lazy in the thread and complete inside an unchunked inline selection scope',
       (tester) async {
         var body = _html(3000, paragraphs: sample == 'P');
         if (sample == 'rich BR') {
@@ -1122,13 +1125,30 @@ void main() {
               locale: const Locale('zh'),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              home: ThreadPostHtmlSelectionCopyPage(
-                post: post,
-                threadId: '100',
-                imageReferer: '',
-                onOpenPostLink: (_) {},
-                onOpenPostImage: null,
-                onImageFallback: (_, _) {},
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: Builder(
+                    builder: (context) => ThreadInlineBodySelectionScope(
+                      active: true,
+                      displayHtml: post.message,
+                      child: ThreadPostHtmlBody(
+                        post: post,
+                        threadId: '100',
+                        imageReferer: '',
+                        onOpenPostLink: (_) {},
+                        onOpenPostImage: null,
+                        theme: const ForumHtmlRenderThemeFactory()
+                            .fromThreadPalette(
+                              palette: ThreadDetailNativePalette.resolve(
+                                Theme.of(context),
+                              ),
+                              brightness: Theme.of(context).brightness,
+                            ),
+                        onImageFallback: (_, _) {},
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

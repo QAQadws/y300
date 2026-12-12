@@ -12,6 +12,7 @@ class ForumPullToRefresh extends StatelessWidget {
     super.key,
     required this.onRefresh,
     required this.child,
+    this.enabled = true,
   });
 
   /// 子滚动视图应使用的滚动物理。
@@ -24,11 +25,15 @@ class ForumPullToRefresh extends StatelessWidget {
 
   final RefreshCallback onRefresh;
   final Widget child;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
       color: Theme.of(context).colorScheme.primary,
+      notificationPredicate: enabled
+          ? defaultScrollNotificationPredicate
+          : (_) => false,
       onRefresh: onRefresh,
       child: child,
     );

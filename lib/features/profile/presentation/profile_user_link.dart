@@ -10,6 +10,7 @@ class ProfileUserLink extends StatelessWidget {
     required this.child,
     this.alignment = Alignment.centerLeft,
     this.compact = false,
+    this.shouldAllowTap,
   });
 
   final String? userId;
@@ -17,6 +18,7 @@ class ProfileUserLink extends StatelessWidget {
   final Alignment alignment;
   // Inline metadata must not inherit a standalone link's minimum height.
   final bool compact;
+  final bool Function()? shouldAllowTap;
 
   @override
   Widget build(BuildContext context) {
@@ -29,7 +31,10 @@ class ProfileUserLink extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
           onTap: () {
-            if (ModalRoute.of(context)?.isCurrent == false) return;
+            if (shouldAllowTap?.call() == false ||
+                ModalRoute.of(context)?.isCurrent == false) {
+              return;
+            }
             Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => UserProfilePage(uid: id)),
             );

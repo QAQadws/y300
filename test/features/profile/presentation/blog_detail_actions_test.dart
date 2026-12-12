@@ -200,70 +200,126 @@ void main() {
     );
 
     testWidgets(
-      '${comment ? 'comment' : 'article'} selection copy keeps formatted displayed HTML and clears on an account change',
+      '${comment ? 'comment' : 'article'} inline selection keeps formatted displayed HTML, auto-selects word, exits on Copy, and clears on an account change',
       (tester) async {
         final host = _Host()..convert = true;
-        host.details.bodyHtml =
-            '<p><strong>正文</strong><a href="https://example.test/">链接</a></p>';
-        host.details.commentHtml = '<blockquote>评论</blockquote>';
+        final copied = _captureClipboard(tester);
+        host.details.bodyHtml = '<p><strong>alpha beta</strong> <a href="https://example.test/">link</a></p>';
+        host.details.commentHtml = '<blockquote>gamma delta</blockquote>';
         await host.pump(tester);
         final sourceId = comment
             ? 'profile-blog-comment-31'
             : 'profile-blog-11';
-        final original = tester.widget<ForumHtmlContentView>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is ForumHtmlContentView && widget.sourceId == sourceId,
-          ),
+        final scopeKey = Key(
+          comment
+              ? 'blog-inline-selection-comment-31'
+              : 'blog-inline-selection-article-11',
         );
-        await _openSheet(tester, comment: comment);
+        final cardKey = Key(
+          comment ? 'profile-blog-comment-31' : 'blog-detail-card',
+        );
+        final originalFinder = find.byWidgetPredicate(
+          (widget) =>
+              widget is ForumHtmlContentView && widget.sourceId == sourceId,
+        );
+        final original = tester.widget<ForumHtmlContentView>(originalFinder);
+        final beforeTopLeft = tester.getTopLeft(find.byKey(cardKey));
+
+        // Long-press directly on a rendered word inside the body to trigger
+        // inline selection with auto-word-selection.
+        final targetWord = comment ? 'gamma' : 'alpha';
+        final bodyRichText = find
+            .descendant(
+              of: find.byKey(scopeKey),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is RichText &&
+                    widget.text.toPlainText().contains(targetWord),
+              ),
+            )
+            .first;
+        await tester.ensureVisible(bodyRichText);
+        await tester.pumpAndSettle();
+        final wordTopLeftBefore = tester.getTopLeft(find.byKey(cardKey));
+        await tester.longPress(bodyRichText);
+        await tester.pumpAndSettle();
         await _tapAction(tester, 'select-copy');
-        final page = find.byKey(const Key('blog-selection-copy-page'));
-        expect(page, findsOneWidget);
-        final html = tester.widget<ForumHtmlContentView>(
-          find.descendant(
-            of: page,
-            matching: find.byType(ForumHtmlContentView),
-          ),
-        );
-        expect(html.sourceId, sourceId);
-        expect(html.html, original.html);
-        expect(html.theme?.signature, original.theme?.signature);
-        expect(html.onOpenLink, isNotNull);
-        expect(html.onOpenImage, isNotNull);
+
+        // Inline selection opens in place with 0px shift and scopes only this card.
+        expect(tester.getTopLeft(find.byKey(cardKey)), wordTopLeftBefore);
         expect(
-          find.ancestor(
-            of: find.byKey(const Key('blog-selection-copy-body')),
+          find.descendant(
+            of: find.byKey(scopeKey),
             matching: find.byType(SelectionArea),
           ),
           findsOneWidget,
         );
+        expect(find.byType(SelectionArea), findsOneWidget);
+        final activeHtml = tester.widget<ForumHtmlContentView>(originalFinder);
+        expect(activeHtml.sourceId, sourceId);
+        expect(activeHtml.html, original.html);
+        expect(activeHtml.theme?.signature, original.theme?.signature);
+        expect(activeHtml.onOpenImage, isNot(same(original.onOpenImage)));
         final texts = tester.widgetList<RichText>(
-          find.descendant(of: page, matching: find.byType(RichText)),
+          find.descendant(
+            of: find.byKey(scopeKey),
+            matching: find.byType(RichText),
+          ),
         );
         expect(texts.any((text) => text.selectionRegistrar != null), isTrue);
+
+        // Auto-selected word shows the toolbar; tapping Copy writes with
+        // self-copy fingerprint and exits inline selection automatically.
+        expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+        final copyLabel = MaterialLocalizations.of(
+          tester.element(find.byType(SelectionArea)),
+        ).copyButtonLabel;
+        await tester.tap(find.text(copyLabel));
+        await tester.pumpAndSettle();
+        expect(copied, hasLength(1));
+        expect(copied.single, isNotEmpty);
+        expect(
+          host.container
+              .read(clipboardSelfCopyFingerprintRegistryProvider)
+              .containsText(copied.single),
+          isTrue,
+        );
+        expect(find.byType(SelectionArea), findsNothing);
+
+        // Re-entering selection and switching accounts clears inline selection
+        // and cannot revive it when returning to the original account.
+        await _openSheet(tester, comment: comment);
+        await _tapAction(tester, 'select-copy');
+        expect(find.byType(SelectionArea), findsOneWidget);
+        expect(beforeTopLeft, isNotNull);
+
         host.changeActor('303');
         await tester.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: page,
-            matching: find.byType(ForumHtmlContentView),
-          ),
-          findsNothing,
-        );
+        expect(find.byType(SelectionArea), findsNothing);
+
         host.changeActor('101');
         await tester.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: page,
-            matching: find.byType(ForumHtmlContentView),
-          ),
-          findsNothing,
-        );
+        expect(find.byType(SelectionArea), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
   }
+
+  testWidgets('system back exits blog inline selection without popping page', (
+    tester,
+  ) async {
+    final host = _Host();
+    await host.pump(tester);
+    await _openSheet(tester);
+    await _tapAction(tester, 'select-copy');
+    expect(find.byType(SelectionArea), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileBlogDetailPage), findsOneWidget);
+    expect(find.byType(SelectionArea), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('unavailable navigation hides copy-link only', (tester) async {
     final host = _Host()..withNavigation = false;

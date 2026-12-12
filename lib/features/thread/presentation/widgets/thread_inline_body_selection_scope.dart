@@ -16,8 +16,9 @@ class ThreadInlineBodySelectionScope extends ConsumerStatefulWidget {
     this.onOpenSelectedPostLink,
     this.isCurrent,
     this.onExitRequested,
+    this.autoSelectOnActivate = true,
+    this.exitOnSelectionCleared = true,
     this.keepAliveWhenActive = true,
-    this.highlightBorderRadius = const BorderRadius.all(Radius.circular(8)),
     required this.child,
   });
 
@@ -28,8 +29,9 @@ class ThreadInlineBodySelectionScope extends ConsumerStatefulWidget {
   final ForumSelectionLinkOpener? onOpenSelectedPostLink;
   final bool Function()? isCurrent;
   final VoidCallback? onExitRequested;
+  final bool autoSelectOnActivate;
+  final bool exitOnSelectionCleared;
   final bool keepAliveWhenActive;
-  final BorderRadiusGeometry highlightBorderRadius;
   final Widget child;
 
   @override
@@ -109,8 +111,9 @@ class _ThreadInlineBodySelectionScopeState
       onOpenForumLink: canOpenLink ? _openSelection : null,
       clipboardTextWriter: writer,
       isCurrent: widget.isCurrent,
+      autoSelectOnActivate: widget.autoSelectOnActivate,
+      exitOnSelectionCleared: widget.exitOnSelectionCleared,
       keepAliveWhenActive: widget.keepAliveWhenActive,
-      highlightBorderRadius: widget.highlightBorderRadius,
       onExitRequested: widget.onExitRequested,
       child: widget.child,
     );

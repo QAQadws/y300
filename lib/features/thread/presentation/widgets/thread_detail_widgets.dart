@@ -200,6 +200,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
   @override
   ThreadPostViewportAnchorSnapshot? _pendingChunkAnchor;
   final _entryPlanner = const ThreadDetailRenderEntryPlanner();
+  ClipboardTextWriter? _selectionWriter;
   @override
   final GlobalKey _viewportKey = GlobalKey(debugLabel: 'thread-detail-list');
   @override
@@ -277,6 +278,29 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
     if (oldWidget.state.tid != widget.state.tid ||
         oldWidget.state.currentPage != widget.state.currentPage) {
       _clearFooterExpansions();
+    }
+    final nextSelection = widget.inlineSelectionTarget;
+    if (nextSelection != null &&
+        nextSelection.session != oldWidget.inlineSelectionTarget?.session) {
+      if (nextSelection.zone == ThreadPostSelectionZone.comments) {
+        final expansion = _footerExpansionFor(nextSelection.pid);
+        if (!expansion.value.comments) {
+          expansion.value = (
+            comments: true,
+            ratings: expansion.value.ratings,
+            poll: expansion.value.poll,
+          );
+        }
+      } else if (nextSelection.zone == ThreadPostSelectionZone.ratings) {
+        final expansion = _footerExpansionFor(nextSelection.pid);
+        if (!expansion.value.ratings) {
+          expansion.value = (
+            comments: expansion.value.comments,
+            ratings: true,
+            poll: expansion.value.poll,
+          );
+        }
+      }
     }
     if (oldWidget.state.tid != widget.state.tid ||
         oldWidget.state.currentPage != widget.state.currentPage ||
@@ -440,6 +464,9 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
       _postProjections.map((post) => post.sourcePost.pid),
     );
     _imageAspectRatioTracker.resetFor(_imageAspectRatioSignature());
+    _selectionWriter = widget.inlineSelectionTarget == null
+        ? null
+        : ref.watch(clipboardTextWriterProvider);
     if (_endpointTarget != null && entries.isNotEmpty) {
       return _buildTargetAnchoredList(entries: entries, palette: palette);
     }
@@ -944,9 +971,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
     bool stabilizeImageLayout = true,
   }) {
     final selectionTarget = widget.inlineSelectionTarget;
-    final selectionWriter = selectionTarget == null
-        ? null
-        : ref.watch(clipboardTextWriterProvider);
+    final selectionWriter = _selectionWriter;
     switch (entry.kind) {
       case ThreadDetailRenderEntryKind.postCard:
         return KeyedSubtree(
@@ -1025,6 +1050,10 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
           defaultBodyChunkOrdinal: manifest == null ? null : 0,
           onOpenAuthorProfile: widget.onOpenAuthorProfile,
           onOpenPostActions: _openPostActionsTrigger,
+          inlineSelectionTarget: selectionTarget,
+          onExitInlineSelection: widget.onExitInlineSelection,
+          isSelectionCurrent: widget.isSelectionCurrent,
+          clipboardTextWriter: selectionWriter,
         );
         return KeyedSubtree(
           key: manifest == null

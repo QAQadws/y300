@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 
 /// Scoped text region inside a post card that can enter inline selection.
-enum ThreadPostSelectionZone { body, comments, ratings }
+enum ThreadPostSelectionZone { title, body, comments, ratings }
 
 /// Context captured from a long-press gesture before opening post actions.
 @immutable
@@ -39,10 +39,17 @@ class ThreadInlineSelectionTarget {
   final Offset? initialSelectionPosition;
   final Object session;
 
+  bool matchesTitle(String postPid) =>
+      zone == ThreadPostSelectionZone.title && pid == postPid;
+
+  /// Matches an unchunked post body (`chunkOrdinal == null`) or one specific
+  /// chunk of a chunked post. When a body trigger originated outside a chunk
+  /// (for example, a poll option on a chunked post), `this.chunkOrdinal` is
+  /// null and falls back to chunk 0 so selection never opens with zero scopes.
   bool matchesBody(String postPid, {int? chunkOrdinal}) =>
       zone == ThreadPostSelectionZone.body &&
       pid == postPid &&
-      this.chunkOrdinal == chunkOrdinal;
+      (chunkOrdinal == null || (this.chunkOrdinal ?? 0) == chunkOrdinal);
 
   bool matchesComments(String postPid) =>
       zone == ThreadPostSelectionZone.comments && pid == postPid;

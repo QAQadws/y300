@@ -7,12 +7,16 @@ import 'package:y300/core/clipboard/clipboard_providers.dart';
 import 'package:y300/core/clipboard/clipboard_text_writer.dart';
 import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
 import 'package:y300/features/cache/domain/models/forum_image_load_spec.dart';
+import 'package:y300/features/cache/domain/models/image_cache_models.dart';
 import 'package:y300/features/cache/domain/services/forum_image_precache_service.dart';
+import 'package:y300/features/cache/domain/services/image_cache_service.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
 import 'package:y300/features/history/data/providers/history_providers.dart';
 import 'package:y300/features/history/domain/models/history_models.dart';
 import 'package:y300/features/history/domain/services/history_visit_recorder.dart';
 import 'package:y300/features/thread/data/providers/thread_repository_providers.dart';
+import 'package:y300/features/thread/presentation/models/thread_inline_selection_target.dart';
+import 'package:y300/features/thread/presentation/thread_detail_controller.dart';
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 
 import '../../../../test_support/localized_test_app.dart';
@@ -65,11 +69,7 @@ void main() {
       await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
       await tester.pumpAndSettle();
 
-      // Contextual AppBar appears with zero vertical layout shift on the body.
-      expect(
-        find.byKey(const Key('forum-inline-selection-appbar')),
-        findsOneWidget,
-      );
+      // Zero vertical layout shift and no extra AppBar/overlay chrome.
       expect(tester.getTopLeft(body1).dy, body1TopBefore);
 
       // Only floor 1 body mounts SelectionArea; floor 2 remains untouched.
@@ -81,7 +81,7 @@ void main() {
         find.descendant(of: body2, matching: find.byType(SelectionArea)),
         findsNothing,
       );
-      expect(_selectedTextIn(tester, body1), 'beta');
+      expect(_selectedTextIn(tester, body1), 'alpha beta gamma');
       expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
 
       // Tapping Copy writes via shared writer and auto-exits selection mode.
@@ -91,12 +91,8 @@ void main() {
       await tester.tap(find.text(copyLabel));
       await tester.pumpAndSettle();
 
-      expect(writer.writes, ['beta']);
+      expect(writer.writes, ['alpha beta gamma']);
       expect(find.byType(SelectionArea), findsNothing);
-      expect(
-        find.byKey(const Key('forum-inline-selection-appbar')),
-        findsNothing,
-      );
     },
   );
 
@@ -176,14 +172,17 @@ void main() {
         find.ancestor(of: ratingsFinder, matching: find.byType(SelectionArea)),
         findsNothing,
       );
-      expect(_selectedTextIn(tester, commentsFinder), 'commentworld');
+      expect(
+        _selectedTextIn(tester, commentsFinder),
+        'hello commentworld here',
+      );
 
       final copyLabel1 = MaterialLocalizations.of(
         tester.element(find.byType(SelectionArea)),
       ).copyButtonLabel;
       await tester.tap(find.text(copyLabel1));
       await tester.pumpAndSettle();
-      expect(writer.writes, ['commentworld']);
+      expect(writer.writes, ['hello commentworld here']);
       expect(find.byType(SelectionArea), findsNothing);
 
       // 2. Select inside ratings section.
@@ -211,14 +210,17 @@ void main() {
         find.ancestor(of: commentsFinder, matching: find.byType(SelectionArea)),
         findsNothing,
       );
-      expect(_selectedTextIn(tester, ratingsFinder), 'ratingword');
+      expect(_selectedTextIn(tester, ratingsFinder), 'great ratingword indeed');
 
       final copyLabel2 = MaterialLocalizations.of(
         tester.element(find.byType(SelectionArea)),
       ).copyButtonLabel;
       await tester.tap(find.text(copyLabel2));
       await tester.pumpAndSettle();
-      expect(writer.writes, ['commentworld', 'ratingword']);
+      expect(writer.writes, [
+        'hello commentworld here',
+        'great ratingword indeed',
+      ]);
       expect(find.byType(SelectionArea), findsNothing);
     },
   );
@@ -386,15 +388,317 @@ void main() {
           findsNothing,
         );
       }
-      expect(_selectedTextIn(tester, chunk0), 'wordalpha0');
+      expect(
+        _selectedTextIn(tester, chunk0),
+        'chunkline0 wordalpha0 wordbeta0 filler text for length',
+      );
 
       final copyLabel = MaterialLocalizations.of(
         tester.element(find.byType(SelectionArea)),
       ).copyButtonLabel;
       await tester.tap(find.text(copyLabel));
       await tester.pumpAndSettle();
-      expect(writer.writes, ['wordalpha0']);
+      expect(writer.writes, [
+        'chunkline0 wordalpha0 wordbeta0 filler text for length',
+      ]);
       expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+
+  test('ThreadInlineSelectionTarget falls back to chunk 0 when body trigger has no chunk ordinal', () {
+    const target = ThreadInlineSelectionTarget(
+      pid: 'long1',
+      zone: ThreadPostSelectionZone.body,
+      session: 's1',
+    );
+    expect(target.matchesBody('long1'), isTrue);
+    expect(target.matchesBody('long1', chunkOrdinal: 0), isTrue);
+    expect(target.matchesBody('long1', chunkOrdinal: 1), isFalse);
+    expect(target.matchesBody('other', chunkOrdinal: 0), isFalse);
+
+    const chunkedTarget = ThreadInlineSelectionTarget(
+      pid: 'long1',
+      zone: ThreadPostSelectionZone.body,
+      chunkOrdinal: 2,
+      session: 's2',
+    );
+    expect(chunkedTarget.matchesBody('long1'), isTrue);
+    expect(chunkedTarget.matchesBody('long1', chunkOrdinal: 0), isFalse);
+    expect(chunkedTarget.matchesBody('long1', chunkOrdinal: 2), isTrue);
+  });
+
+  _testForPlatform(
+    'inline selection exits automatically when its target post disappears on reload',
+    (tester) async {
+      final post1 = ThreadPost(
+        pid: 'p1',
+        author: 'alice',
+        authorId: '1',
+        message: '<p>first floor body</p>',
+        number: 1,
+        isFirst: true,
+        dateline: '2026-01-01',
+      );
+      final post2 = ThreadPost(
+        pid: 'p2',
+        author: 'bob',
+        authorId: '2',
+        message: '<p>second floor target</p>',
+        number: 2,
+        isFirst: false,
+        dateline: '2026-01-01',
+      );
+      final repo = _StaticThreadRepository(_detail(posts: [post1, post2]));
+      final container = ProviderContainer(
+        overrides: [
+          threadRepositoryProvider.overrideWithValue(repo),
+          forumHtmlReaderPreferencesRepositoryProvider.overrideWithValue(
+            _StaticPreferencesRepository(),
+          ),
+          forumImagePrecacheServiceProvider.overrideWithValue(
+            const _NoopPrecacheService(),
+          ),
+          historyVisitRecorderProvider.overrideWithValue(
+            const _NoopHistoryRecorder(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final body2 = find.byKey(const Key('thread-post-body-p2'));
+      await tester.longPressAt(_charCenterIn(tester, body2, 'target', 2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+
+      // Simulate an external reload where post p2 is no longer in the thread.
+      repo.detail = _detail(posts: [post1]);
+      await container
+          .read(
+            threadDetailControllerProvider(
+              const ThreadDetailArgs(
+                tid: '100',
+                subject: 'Inline selection test',
+              ),
+            ).notifier,
+          )
+          .refresh(forceNetwork: true);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+
+  _testForPlatform(
+    'long-pressing first-floor title selects title inline and auto-exits on Copy',
+    (tester) async {
+      final writer = _RecordingWriter();
+      final container = _container(
+        detail: ThreadDetailData(
+          tid: '100',
+          fid: '33',
+          subject: 'Wonderful ThreadTitle Here',
+          author: 'alice',
+          replies: 1,
+          views: 42,
+          currentPage: 1,
+          perPage: 20,
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>post body words</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+            ),
+          ],
+        ),
+        writer: writer,
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final summary = find.byKey(const Key('thread-detail-first-post-summary'));
+      final point = _charCenterIn(
+        tester,
+        summary,
+        'Wonderful ThreadTitle Here',
+        12,
+      );
+      await tester.longPressAt(point);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(of: summary, matching: find.byType(SelectionArea)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(of: summary, matching: find.byType(SelectionArea)),
+        findsOneWidget,
+      );
+      expect(_selectedTextIn(tester, summary), 'Wonderful ThreadTitle Here');
+
+      final copyLabel = MaterialLocalizations.of(
+        tester.element(find.byType(SelectionArea)),
+      ).copyButtonLabel;
+      await tester.tap(find.text(copyLabel));
+      await tester.pumpAndSettle();
+      expect(writer.writes, ['Wonderful ThreadTitle Here']);
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+
+  _testForPlatform(
+    'tapping inside active post text collapses selection and exits inline selection cleanly',
+    (tester) async {
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>alpha beta gamma</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+            ),
+          ],
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final body1 = find.byKey(const Key('thread-post-body-p1'));
+      final betaPoint = _charCenterIn(tester, body1, 'alpha beta gamma', 7);
+      await tester.longPressAt(betaPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(_selectedTextIn(tester, body1), 'alpha beta gamma');
+
+      // Tapping inside the active body collapses selection and exits cleanly.
+      final gammaPoint = _charCenterIn(tester, body1, 'alpha beta gamma', 13);
+      await tester.tapAt(gammaPoint);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+
+      // Re-long-pressing works normally after exiting.
+      await tester.longPressAt(betaPoint);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('thread-post-action-sheet')), findsOneWidget);
+    },
+  );
+
+  _testForPlatform(
+    'tapping a post image during active body selection exits selection without copying its URL',
+    (tester) async {
+      final writer = _RecordingWriter();
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>alpha beta gamma</p><p><img src="https://bbs.yamibo.com/data/attachment/forum/sample.jpg" /></p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+            ),
+          ],
+        ),
+        writer: writer,
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final body1 = find.byKey(const Key('thread-post-body-p1'));
+      final betaPoint = _charCenterIn(tester, body1, 'alpha beta gamma', 7);
+      await tester.longPressAt(betaPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+
+      // Tap the image area inside the active body selection (avoiding the
+      // centered retry button shown by the offline noop cache service).
+      final imageArea = find.byKey(
+        const Key('thread-post-html-first-readable-image-p1-0'),
+      );
+      expect(imageArea, findsOneWidget);
+      await tester.tapAt(tester.getTopLeft(imageArea) + const Offset(6, 6));
+      await tester.pumpAndSettle();
+
+      expect(writer.writes, isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+
+  _testForPlatform(
+    'tapping the comment section header while selecting comments exits selection without collapsing the panel',
+    (tester) async {
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>post body words</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+              comments: const [
+                ThreadPostCommentEntry(
+                  author: 'carol',
+                  authorId: '3',
+                  message: 'visible comment row',
+                  dateline: '2026-12-12 09:05',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final commentsFinder = find.byKey(
+        const Key('thread-post-comment-section'),
+      );
+      final commentPoint = _charCenterIn(
+        tester,
+        commentsFinder,
+        'visible comment row',
+        5,
+      );
+      await tester.longPressAt(commentPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(find.textContaining('visible comment row'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('thread-post-comment-header')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsNothing);
+      // Panel remains expanded instead of collapsing unexpectedly.
+      expect(find.textContaining('visible comment row'), findsOneWidget);
     },
   );
 }
@@ -430,6 +734,7 @@ ProviderContainer _container({
     forumImagePrecacheServiceProvider.overrideWithValue(
       const _NoopPrecacheService(),
     ),
+    imageCacheServiceProvider.overrideWithValue(_NoopImageCacheService()),
     historyVisitRecorderProvider.overrideWithValue(
       const _NoopHistoryRecorder(),
     ),
@@ -491,7 +796,7 @@ String _selectedTextIn(WidgetTester tester, Finder scope) {
 
 class _StaticThreadRepository implements ThreadRepository {
   _StaticThreadRepository(this.detail);
-  final ThreadDetailData detail;
+  ThreadDetailData detail;
 
   @override
   ThreadDetailSourceCapabilities get capabilities =>
@@ -549,6 +854,40 @@ class _NoopHistoryRecorder implements HistoryVisitRecorder {
 
   @override
   Future<void> record(HistoryVisitDraft draft) async {}
+}
+
+final class _NoopImageCacheService implements ImageCacheService {
+  @override
+  Future<CachedImageResult> ensureCached(ImageCacheRequest request) async =>
+      CachedImageResult.failed;
+
+  @override
+  Future<CachedImageResult?> getCached(String cacheKey) async => null;
+
+  @override
+  Future<CachedImageResult> copyProtectedLocalFile(
+    ImageCacheLocalCopyRequest request,
+  ) async => CachedImageResult.failed;
+
+  @override
+  Future<int> calculateUsageBytes({bool includeProtected = false}) async => 0;
+
+  @override
+  Future<void> clearUnprotected() async {}
+
+  @override
+  Future<int> clearUnprotectedByRoles({
+    required List<ImageCacheRole> roles,
+  }) async => 0;
+
+  @override
+  Future<int> deleteByOwner({
+    required ImageCacheOwnerType ownerType,
+    required String ownerId,
+  }) async => 0;
+
+  @override
+  Future<void> pruneToLimit({required int maxBytes}) async {}
 }
 
 class _RecordingWriter implements ClipboardTextWriter {

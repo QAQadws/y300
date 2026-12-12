@@ -7,12 +7,15 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
+import 'package:y300/app/content_rendering/native_forum_html_render_theme_factory.dart';
 import 'package:y300/core/clipboard/clipboard_providers.dart';
 import 'package:y300/core/clipboard/clipboard_text_writer.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
-import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_selection_copy_page.dart';
+import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_first_body.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_inline_body_selection_scope.dart';
 import 'package:y300/l10n/app_localizations.dart';
-import 'package:y300/shared/widgets/forum_content_selection_copy_page.dart';
+import 'package:y300/shared/widgets/forum_inline_selection_scope.dart';
 
 import '../../../../test_support/localized_test_app.dart';
 
@@ -51,9 +54,8 @@ void main() {
     expect(lease?.call(), isTrue);
     expect(find.text(label), findsNothing);
     expect(
-      _region(tester).contextMenuButtonItems.where(
-        (item) => item.type == ContextMenuButtonType.copy,
-      ),
+      _region(tester).contextMenuButtonItems
+          .where((item) => item.type == ContextMenuButtonType.copy),
       isEmpty,
     );
     expect(tester.takeException(), isNull);
@@ -108,9 +110,8 @@ void main() {
       expect(find.text(_openLabel(tester)), findsNothing);
       expect(
         find.text(
-          MaterialLocalizations.of(
-            tester.element(find.byType(SelectionArea)),
-          ).copyButtonLabel,
+          MaterialLocalizations.of(tester.element(find.byType(SelectionArea)))
+              .copyButtonLabel,
         ),
         findsOneWidget,
       );
@@ -253,13 +254,12 @@ Widget _host(
   ),
 );
 
-ThreadPostHtmlSelectionCopyPage _page(
+Widget _page(
   String html, {
   ForumSelectionLinkOpener? onOpen,
   bool Function()? isCurrent,
-}) => ThreadPostHtmlSelectionCopyPage(
-  key: const ValueKey('selection-fixture'),
-  post: ThreadPost(
+}) {
+  final post = ThreadPost(
     pid: 'p1',
     author: 'Author',
     authorId: '',
@@ -267,23 +267,41 @@ ThreadPostHtmlSelectionCopyPage _page(
     number: 1,
     isFirst: false,
     dateline: 'date',
-  ),
-  threadId: '100',
-  imageReferer: '',
-  onOpenPostLink: (_) {},
-  onOpenPostImage: null,
-  onImageFallback: (_, _) {},
-  onOpenSelectedPostLink: onOpen,
-  isCurrent: isCurrent,
-);
+  );
+  return Scaffold(
+    body: SingleChildScrollView(
+      child: Builder(
+        builder: (context) => ThreadInlineBodySelectionScope(
+          key: const ValueKey('selection-fixture'),
+          active: true,
+          displayHtml: post.message,
+          onOpenSelectedPostLink: onOpen,
+          isCurrent: isCurrent,
+          child: ThreadPostHtmlBody(
+            post: post,
+            threadId: '100',
+            imageReferer: '',
+            onOpenPostLink: (_) {},
+            onOpenPostImage: null,
+            theme: const ForumHtmlRenderThemeFactory().fromThreadPalette(
+              palette: ThreadDetailNativePalette.resolve(Theme.of(context)),
+              brightness: Theme.of(context).brightness,
+            ),
+            onImageFallback: (_, _) {},
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 SelectableRegionState _region(WidgetTester tester) => tester
     .state<SelectionAreaState>(find.byType(SelectionArea))
     .selectableRegion;
 
-String _openLabel(WidgetTester tester) => AppLocalizations.of(
-  tester.element(find.byType(SelectionArea)),
-).selectionOpenForumLink;
+String _openLabel(WidgetTester tester) =>
+    AppLocalizations.of(tester.element(find.byType(SelectionArea)))
+        .selectionOpenForumLink;
 
 Future<void> _selectAll(WidgetTester tester) async {
   _region(tester).selectAll(SelectionChangedCause.toolbar);

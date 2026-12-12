@@ -11,8 +11,8 @@ import 'package:y300/features/fonts/domain/services/font_runtime_loader.dart';
 import 'package:y300/features/fonts/fonts.dart';
 import 'package:y300/features/thread/domain/contracts/thread_body_reading_observer.dart';
 import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_first_body.dart';
-import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_selection_copy_page.dart';
 import 'package:y300/features/thread/presentation/services/thread_body_reading_coordinator.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_inline_body_selection_scope.dart';
 
 import '../../../../test_support/localized_test_app.dart';
 
@@ -181,7 +181,7 @@ void main() {
   );
 
   testWidgets(
-    'an open selection-copy page follows shared font changes and active deletion',
+    'an active inline selection scope follows shared font changes and active deletion',
     (tester) async {
       preferences.value = preferences.value.copyWith(
         fontFamily: _first.id,
@@ -298,32 +298,30 @@ Widget _app(
     isFirst: true,
     dateline: 'date',
   );
-  final child = selection
-      ? ThreadPostHtmlSelectionCopyPage(
-          post: post,
-          threadId: '123',
-          imageReferer: '',
-          onOpenPostLink: (_) {},
-          onOpenPostImage: null,
-          onImageFallback: (_, _) {},
-        )
-      : Scaffold(
-          body: SingleChildScrollView(
-            child: ThreadPostHtmlFirstBody(
-              post: post,
-              threadId: '123',
-              imageReferer: '',
-              onOpenPostLink: (_) {},
-              readingCoordinator: readingCoordinator,
-              preparationExecutor: preparationExecutor,
-              onOpenPostImage: null,
-              theme: const ForumHtmlRenderThemeFactory().fromMaterialTheme(
-                theme: theme,
-                surface: theme.colorScheme.surface,
-              ),
-            ),
-          ),
-        );
+  final body = ThreadPostHtmlFirstBody(
+    post: post,
+    threadId: '123',
+    imageReferer: '',
+    onOpenPostLink: (_) {},
+    readingCoordinator: selection ? null : readingCoordinator,
+    preparationExecutor: selection ? null : preparationExecutor,
+    onOpenPostImage: null,
+    theme: const ForumHtmlRenderThemeFactory().fromMaterialTheme(
+      theme: theme,
+      surface: theme.colorScheme.surface,
+    ),
+  );
+  final child = Scaffold(
+    body: SingleChildScrollView(
+      child: selection
+          ? ThreadInlineBodySelectionScope(
+              active: true,
+              displayHtml: post.message,
+              child: body,
+            )
+          : body,
+    ),
+  );
   return UncontrolledProviderScope(
     container: container,
     child: LocalizedTestApp(theme: theme, home: child),

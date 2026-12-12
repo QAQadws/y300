@@ -9,12 +9,14 @@ class BlogSurface extends StatelessWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
+    this.onLongPressStart,
     this.padding = const EdgeInsets.all(12),
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final GestureLongPressStartCallback? onLongPressStart;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -35,6 +37,7 @@ class BlogSurface extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onLongPress: onLongPress,
+          onLongPressStart: onLongPressStart,
           child: onTap == null
               ? content
               : InkWell(onTap: onTap, borderRadius: radius, child: content),

@@ -21,12 +21,14 @@ class ThreadPostActionSheet extends StatelessWidget {
     required this.editUri,
     required this.capabilities,
     this.canCopyPollOption = false,
+    this.canSelectText = true,
   });
 
   final ThreadPost post;
   final Uri? editUri;
   final ThreadDetailReadCapabilities? capabilities;
   final bool canCopyPollOption;
+  final bool canSelectText;
 
   bool _supports(ThreadDetailCapability capability) {
     return capabilities?.supports(capability) ?? false;
@@ -75,12 +77,13 @@ class ThreadPostActionSheet extends StatelessWidget {
             icon: Icons.chat_bubble_outline,
             label: l10n.threadCommentTitle,
           ),
-        ForumContentAction(
-          key: const Key('thread-post-select-copy-action'),
-          value: ThreadPostAction.selectCopy,
-          icon: Icons.text_fields,
-          label: l10n.threadDetailSelectCopy,
-        ),
+        if (canSelectText)
+          ForumContentAction(
+            key: const Key('thread-post-select-copy-action'),
+            value: ThreadPostAction.selectCopy,
+            icon: Icons.text_fields,
+            label: l10n.threadDetailSelectCopy,
+          ),
         ForumContentAction(
           key: const Key('thread-post-copy-all-action'),
           value: ThreadPostAction.copyAll,

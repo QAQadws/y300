@@ -17,7 +17,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:y300/features/comic/presentation/comic_comment_body_projector.dart';
 import 'package:y300/features/reader_shared/domain/rich_text/text_conversion/text_conversion_mode.dart';
-import 'package:y300/features/thread/presentation/html_rendering/thread_post_html_selection_copy_page.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
 import 'package:y300/features/thread/domain/models/thread_image_open_models.dart';
 
@@ -34,6 +33,7 @@ import 'package:y300/features/cache/presentation/widgets/cached_library_image.da
 import 'package:y300/features/comic/domain/models/comic_comment_models.dart';
 import 'package:y300/features/comic/presentation/comic_comment_content_projection.dart';
 import 'package:y300/features/comic/presentation/widgets/comic_comment_card.dart';
+import 'package:y300/features/profile/presentation/user_profile_page.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_widgets.dart';
 import 'package:y300/shared/widgets/forum_cached_avatar.dart';
 import 'package:y300/shared/widgets/forum_default_avatar.dart';
@@ -296,11 +296,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
       await tester.pumpAndSettle();
-      expect(find.byType(ThreadPostHtmlSelectionCopyPage), findsNothing);
-      expect(
-        find.byKey(const Key('forum-inline-selection-banner')),
-        findsOneWidget,
-      );
       expect(find.byType(SelectionArea), findsOneWidget);
       final selectionRenderer = tester.widget<ForumHtmlWidgetPostRenderer>(
         find.descendant(
@@ -313,9 +308,132 @@ void main() {
         allOf(contains('軟體正文'), contains('after image')),
       );
       expect(selectionRenderer.preparedDocument!.sequence.entries, isEmpty);
-      await tester.tap(
-        find.byKey(const Key('forum-inline-selection-done-button')),
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'activating inline selection on a second comic comment card exits the first and session reset clears it',
+    (tester) async {
+      final post1 = ThreadPost(
+        pid: '10',
+        author: 'alice',
+        authorId: '1',
+        message: '<p>first comic comment</p>',
+        number: 1,
+        isFirst: true,
+        dateline: '2026-01-01',
       );
+      final post2 = ThreadPost(
+        pid: '11',
+        author: 'bob',
+        authorId: '2',
+        message: '<p>second comic comment</p>',
+        number: 2,
+        isFirst: false,
+        dateline: '2026-01-01',
+      );
+      final session = ComicCommentSessionController(
+        key: const ComicCommentSessionKey(episodeId: 'e1', sourceTid: '100'),
+        loader: DefaultComicCommentLoader(
+          repository: CommentDetailRepository(
+            respond: (_) =>
+                commentDetailPage(lastPage: 1, posts: [post1, post2]),
+          ),
+        ),
+      );
+      final controller = ComicCommentInteractionController(
+        session: session,
+        invalidateThread: (_) async {},
+      );
+      addTearDown(() {
+        controller.dispose();
+        session.dispose();
+      });
+      await session.load();
+
+      await tester.pumpWidget(
+        _host(
+          Column(
+            children: [
+              ComicCommentCard(
+                projection: ComicCommentItemProjection.raw(
+                  ComicCommentItem.fromPost(post1, 1),
+                ),
+                sourceTid: '100',
+                interactionController: controller,
+              ),
+              ComicCommentCard(
+                projection: ComicCommentItemProjection.raw(
+                  ComicCommentItem.fromPost(post2, 1),
+                ),
+                sourceTid: '100',
+                interactionController: controller,
+              ),
+            ],
+          ),
+          imageCacheService: _NoopImageCacheService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Activate inline selection on card 1.
+      await tester.longPress(find.byKey(const Key('thread-author-avatar-10')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('comic-comment-card-10')),
+          matching: find.byType(SelectionArea),
+        ),
+        findsOneWidget,
+      );
+
+      // Activate inline selection on card 2 -> card 1 exits automatically.
+      await tester.longPress(
+        find.textContaining('second comic comment', findRichText: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('comic-comment-card-10')),
+          matching: find.byType(SelectionArea),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('comic-comment-card-11')),
+          matching: find.byType(SelectionArea),
+        ),
+        findsOneWidget,
+      );
+
+      // Tapping another card's author avatar exits card 2's selection without
+      // pushing that author's profile page.
+      await tester.tap(find.byKey(const Key('thread-author-avatar-10')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.byType(UserProfilePage), findsNothing);
+
+      // Re-enter inline selection on card 2, then verify resetting the comment
+      // session invalidates the active inline selection.
+      await tester.longPress(
+        find.textContaining('second comic comment', findRichText: true),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+
+      await session.resetSession();
       await tester.pumpAndSettle();
       expect(find.byType(SelectionArea), findsNothing);
     },

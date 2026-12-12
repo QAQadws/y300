@@ -21,6 +21,7 @@ import 'package:y300/features/forum/presentation/webview/forum_webview_route_fac
 import 'package:y300/features/profile/data/providers/profile_read_providers.dart';
 import 'package:y300/features/profile/presentation/blog/blog_content_link_navigation.dart';
 import 'package:y300/features/profile/presentation/profile_blog_page.dart';
+import 'package:y300/features/profile/presentation/profile_user_link.dart';
 import 'package:y300/features/auth/application/verified_session_owner.dart';
 import 'package:y300/features/profile/presentation/user_profile_page.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
@@ -513,7 +514,9 @@ void main() {
       } else {
         await tester.pumpWidget(const SizedBox.shrink());
       }
-      host.clipboard.pending!.completeError(StateError('clipboard unavailable'));
+      host.clipboard.pending!.completeError(
+        StateError('clipboard unavailable'),
+      );
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       expect(tester.takeException(), isNull);
@@ -562,8 +565,7 @@ void main() {
     tester,
   ) async {
     final host = _Host();
-    host.details.commentHtml =
-        '<p><a href="home.php?mod=space&amp;uid=202&amp;do=profile">linked author</a></p>';
+    host.details.commentHtml = '<p><a href="home.php?mod=space&amp;uid=202&amp;do=profile">linked author</a></p>';
     await host.pump(
       tester,
       const ProfileBlogDetailPage(
@@ -615,20 +617,42 @@ void main() {
         await tester.ensureVisible(selectCopy);
         await tester.tap(selectCopy);
         await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('blog-selection-copy-page')),
-          findsOneWidget,
+        expect(find.byType(SelectionArea), findsOneWidget);
+        expect(_detailScroll(tester).position.pixels, before);
+
+        // Tapping a link while inline selection is active exits selection
+        // without jumping away.
+        await _tapHtmlLink(tester, 'copy page author');
+        await tester.pumpAndSettle();
+        expect(find.byType(UserProfilePage), findsNothing);
+        expect(find.byType(SelectionArea), findsNothing);
+
+        // Re-enter inline selection and verify tapping an author link outside
+        // the active body exits selection without pushing UserProfilePage.
+        await tester.longPressAt(
+          tester.getTopRight(card) + const Offset(-8, 8),
         );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(selectCopy);
+        await tester.tap(selectCopy);
+        await tester.pumpAndSettle();
+        expect(find.byType(SelectionArea), findsOneWidget);
+
+        // Tap the card's author avatar (ProfileUserLink on the far left,
+        // unobstructed by the selection toolbar and without scrolling).
+        final authorLink = find
+            .descendant(of: card, matching: find.byType(ProfileUserLink))
+            .first;
+        await tester.tap(authorLink);
+        await tester.pumpAndSettle();
+        expect(find.byType(SelectionArea), findsNothing);
+        expect(find.byType(UserProfilePage), findsNothing);
+
+        // After exiting inline selection, link navigation works normally.
         await _tapHtmlLink(tester, 'copy page author');
         await tester.pumpAndSettle();
         expect(find.byType(UserProfilePage), findsOneWidget);
         expect(host.profiles.queries.single.userId, '202');
-        await tester.tap(find.byType(BackButton));
-        await tester.pumpAndSettle();
-        expect(
-          find.byKey(const Key('blog-selection-copy-page')),
-          findsOneWidget,
-        );
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         expect(_detailScroll(tester).position.pixels, before);
@@ -714,8 +738,7 @@ void main() {
       final host = _Host();
       final cache = _PendingImageCache();
       host.imageCache = cache;
-      host.details.bodyHtml =
-          '<p>article above comments</p><img src="https://bbs.yamibo.com/data/attachment/home/fixture.png">';
+      host.details.bodyHtml = '<p>article above comments</p><img src="https://bbs.yamibo.com/data/attachment/home/fixture.png">';
       await host.pump(
         tester,
         const ProfileBlogDetailPage(
@@ -752,9 +775,8 @@ void main() {
         );
         try {
           final bytes = await frame.toByteData(format: ui.ImageByteFormat.png);
-          return await File(
-            '${directory.path}/fixture.png',
-          ).writeAsBytes(bytes!.buffer.asUint8List());
+          return await File('${directory.path}/fixture.png')
+              .writeAsBytes(bytes!.buffer.asUint8List());
         } finally {
           frame.dispose();
         }
@@ -901,9 +923,8 @@ class _Host {
         child: LocalizedTestApp(
           navigatorKey: navigator,
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
             child: child!,
           ),
           home: home,

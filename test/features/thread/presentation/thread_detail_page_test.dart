@@ -5412,14 +5412,6 @@ void main() {
       await _pumpThreadUiTransition(tester);
 
       expect(
-        find.byKey(const Key('thread-post-html-selection-copy-page')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const Key('forum-inline-selection-appbar')),
-        findsOneWidget,
-      );
-      expect(
         find.descendant(
           of: find.byKey(const Key('thread-post-body-copy-1')),
           matching: find.byType(SelectionArea),
@@ -5436,9 +5428,7 @@ void main() {
         inlineRichTexts.any((text) => text.selectionRegistrar != null),
         isTrue,
       );
-      await tester.tap(
-        find.byKey(const Key('forum-inline-selection-done-button')),
-      );
+      await tester.binding.handlePopRoute();
       await _pumpThreadUiTransition(tester);
       expect(find.byType(SelectionArea), findsNothing);
     });

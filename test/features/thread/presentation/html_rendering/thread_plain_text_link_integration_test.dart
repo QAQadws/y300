@@ -10,8 +10,11 @@ import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
 import 'package:y300/core/network/api_result.dart';
 import 'package:y300/features/thread/data/providers/thread_repository_providers.dart';
 import 'package:y300/features/thread/domain/repositories/thread_post_locator.dart';
+import 'package:y300/features/thread/domain/services/thread_post_navigation_session.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
+import 'package:y300/features/thread/presentation/models/thread_inline_selection_target.dart';
 import 'package:y300/features/thread/presentation/services/thread_post_actions.dart';
+import 'package:y300/features/thread/presentation/services/thread_post_navigation.dart';
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
 import 'package:y300/features/thread/presentation/thread_detail_state.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.dart';
@@ -52,9 +55,8 @@ void main() {
       expect(fragment.querySelectorAll('a'), hasLength(2));
       expect(fragment.querySelectorAll('a a'), isEmpty);
       expect(document.sequence.entries, isEmpty);
-      final rendered = _textSpans(
-        tester,
-      ).where((entry) => entry.$1.contains('https://bbs.yamibo.com'));
+      final rendered = _textSpans(tester)
+          .where((entry) => entry.$1.contains('https://bbs.yamibo.com'));
       expect(rendered, isNotEmpty);
       expect(rendered.first.$2.fontSize, closeTo(22 * 1.6, 0.001));
       expect(rendered.first.$2.color, const Color(0xFF005522));
@@ -155,74 +157,67 @@ void main() {
   });
 
   testWidgets(
-    'existing native copy action passes link preparation into selection',
+    'inline selection keeps prepared plain-text links without remounting and suppresses link taps while active',
     (tester) async {
       final container = _container();
       addTearDown(container.dispose);
-      final observer = _Observer();
       const url = 'https://bbs.yamibo.com/thread-123-2-1.html';
       final post = _post('<p>$url</p>');
+      final openedLinks = <String>[];
+      final hostKey = GlobalKey<_InlineSelectionTestHostState>();
       await tester.pumpWidget(
         _host(
           container,
-          Consumer(
-            builder: (context, ref, _) => TextButton(
-              onPressed: () => ThreadPostActions(
-                context: context,
-                ref: ref,
-                target: const ThreadPostActionContext(
-                  tid: '100',
-                  fid: '33',
-                  subject: 'fixture',
-                  page: 1,
-                  capabilities: null,
-                ),
-                isCurrent: () => context.mounted,
-                imageReferer: null,
-                selectionRenderPreparer: const DefaultForumHtmlRenderPreparer(
-                  enablePlainTextLinks: true,
-                ),
-              ).show(sourcePost: post, displayPost: post),
-              child: const Text('Open actions'),
-            ),
+          _InlineSelectionTestHost(
+            key: hostKey,
+            post: post,
+            onOpenPostLink: openedLinks.add,
           ),
-          observers: [observer],
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open actions'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('thread-post-html-selection-copy-page')),
-        findsOneWidget,
-      );
+      final beforeDocument = _document(tester);
       expect(
         html_parser
-            .parseFragment(_document(tester).preparedHtml)
+            .parseFragment(beforeDocument.preparedHtml)
             .querySelector('a')!
             .attributes['href'],
         url,
       );
-      final source = tester.element(find.byType(SelectionArea));
-      observer.pushed.clear();
-      await _tapText(tester, url);
-      await tester.idle();
-      expect(observer.pushed, hasLength(1));
-      final route = observer.pushed.single as MaterialPageRoute;
-      final destination = route.builder(source) as ThreadDetailPage;
-      expect(destination.tid, '123');
-      expect(destination.initialPage, 2);
-      // Inspect the route before mounting its forum-backed loading page.
-      Navigator.of(source).removeRoute(route);
+      final beforeRendererElement = tester.element(
+        find.byType(ForumHtmlWidgetPostRenderer),
+      );
+
+      await tester.longPress(find.text(post.author));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(_document(tester), same(beforeDocument));
+      expect(
+        tester.element(find.byType(ForumHtmlWidgetPostRenderer)),
+        same(beforeRendererElement),
+      );
+
+      // Tapping the URL while inline selection is active must not navigate away.
+      await _tapText(tester, url);
+      await tester.pumpAndSettle();
+      expect(openedLinks, isEmpty);
+
+      // Exiting inline selection restores normal link tapping without remounting.
+      hostKey.currentState!.exitSelection();
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      await _tapText(tester, url);
+      await tester.pumpAndSettle();
+      expect(openedLinks, [url]);
       expect(tester.takeException(), isNull);
     },
   );
 
   for (final scenario in ['complete', 'leave', 'reselect']) {
-    testWidgets('selection menu uses its own route session; $scenario', (
+    testWidgets('inline selection menu uses its own route session; $scenario', (
       tester,
     ) async {
       final locator = _Locator();
@@ -239,39 +234,23 @@ void main() {
       const url =
           'https://bbs.yamibo.com/forum.php?mod=redirect&goto=findpost&ptid=123&pid=456';
       final post = _post('<p>${const HtmlEscape().convert(url)}</p>');
+      final hostKey = GlobalKey<_InlineSelectionTestHostState>();
       await tester.pumpWidget(
         _host(
           container,
-          Consumer(
-            builder: (context, ref, _) => TextButton(
-              onPressed: () => ThreadPostActions(
-                context: context,
-                ref: ref,
-                target: const ThreadPostActionContext(
-                  tid: '100',
-                  fid: '33',
-                  subject: 'fixture',
-                  page: 1,
-                  capabilities: null,
-                ),
-                isCurrent: () => context.mounted,
-                imageReferer: null,
-              ).show(sourcePost: post, displayPost: post),
-              child: const Text('Open actions'),
-            ),
-          ),
+          _InlineSelectionTestHost(key: hostKey, post: post),
           observers: [observer],
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open actions'));
+      await tester.longPress(find.text(post.author));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
       await tester.pumpAndSettle();
       final selection = tester.state<SelectionAreaState>(
         find.byType(SelectionArea),
       );
-      final source = selection.context;
+      final source = hostKey.currentContext!;
       final label = AppLocalizations.of(source).selectionOpenForumLink;
       selection.selectableRegion.selectAll(SelectionChangedCause.toolbar);
       await tester.pumpAndSettle();
@@ -280,15 +259,26 @@ void main() {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       expect(find.text(label), findsNothing);
+      expect(find.byType(SelectionArea), findsNothing);
       expect(locator.requests, hasLength(1));
       expect(observer.pushed, isEmpty);
       if (scenario == 'leave') {
-        Navigator.of(source).pop();
+        hostKey.currentState!.invalidateSession();
         await tester.pumpAndSettle();
       }
       if (scenario == 'reselect') {
-        selection.selectableRegion.selectAll(SelectionChangedCause.toolbar);
+        await tester.longPress(find.text(post.author));
         await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('thread-post-select-copy-action')),
+        );
+        await tester.pumpAndSettle();
+        tester
+            .state<SelectionAreaState>(find.byType(SelectionArea))
+            .selectableRegion
+            .selectAll(SelectionChangedCause.toolbar);
+        await tester.pumpAndSettle();
+        observer.pushed.clear();
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();
         expect(locator.requests, hasLength(2));
@@ -323,6 +313,104 @@ void main() {
   }
 }
 
+class _InlineSelectionTestHost extends ConsumerStatefulWidget {
+  const _InlineSelectionTestHost({
+    super.key,
+    required this.post,
+    this.onOpenPostLink,
+  });
+
+  final ThreadPost post;
+  final ValueChanged<String>? onOpenPostLink;
+
+  @override
+  ConsumerState<_InlineSelectionTestHost> createState() =>
+      _InlineSelectionTestHostState();
+}
+
+class _InlineSelectionTestHostState
+    extends ConsumerState<_InlineSelectionTestHost> {
+  final _selectionSession = ThreadPostNavigationSession();
+  ThreadInlineSelectionTarget? _target;
+  bool _alive = true;
+
+  void exitSelection() {
+    if (_target == null) return;
+    setState(() => _target = null);
+  }
+
+  void invalidateSession() {
+    _alive = false;
+    _selectionSession.dispose();
+  }
+
+  @override
+  void dispose() {
+    _selectionSession.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selectionNavigation = ThreadPostNavigation(
+      context: context,
+      ref: ref,
+      tid: '100',
+      imageReferer: null,
+      isCurrent: () => mounted && _alive,
+      routeSession: _selectionSession,
+    );
+    return ThreadDetailContent(
+      state: ThreadDetailPageState.initial(
+        tid: '100',
+        subject: 'fixture',
+      ).copyWith(posts: [widget.post]),
+      imageReferer: '',
+      onLoadPreviousPage: () {},
+      onLoadNextPage: () {},
+      onLoadPageNumber: (_) {},
+      onOpenAuthorProfile: (_) {},
+      onOpenCommentAuthorProfile: (_) {},
+      onCopyActionUrl: (_, _) {},
+      onOpenPostLink: widget.onOpenPostLink ?? (_) {},
+      onOpenPostActions: (_) {},
+      onOpenPostActionsWithTrigger: (trigger) => unawaited(
+        ThreadPostActions(
+          context: context,
+          ref: ref,
+          target: const ThreadPostActionContext(
+            tid: '100',
+            fid: '33',
+            subject: 'fixture',
+            page: 1,
+            capabilities: null,
+          ),
+          isCurrent: () => mounted && _alive,
+          imageReferer: null,
+        ).show(
+          sourcePost: widget.post,
+          displayPost: widget.post,
+          onSelectText: () => setState(() {
+            _target = ThreadInlineSelectionTarget(
+              pid: widget.post.pid,
+              zone: trigger.zone,
+              chunkOrdinal: trigger.chunkOrdinal,
+              session: Object(),
+              initialSelectionPosition: trigger.globalPosition,
+            );
+          }),
+        ),
+      ),
+      inlineSelectionTarget: _target,
+      onExitInlineSelection: exitSelection,
+      onOpenSelectedPostLink: selectionNavigation.openSelectedLink,
+      isSelectionCurrent: () => mounted && _alive,
+      onTogglePollOption: (_, _) {},
+      onSubmitPollVote: (_) {},
+    );
+  }
+}
+
 ProviderContainer _container() => ProviderContainer(
   overrides: [
     forumHtmlReaderPreferencesRepositoryProvider.overrideWithValue(
@@ -341,9 +429,8 @@ Widget _host(
   child: LocalizedTestApp(
     navigatorObservers: observers,
     builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: child!,
     ),
     home: Scaffold(body: body),

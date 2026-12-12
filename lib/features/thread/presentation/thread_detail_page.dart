@@ -49,7 +49,6 @@ import 'package:y300/features/thread/presentation/widgets/thread_quick_scroll_do
 import 'package:y300/features/thread/presentation/models/thread_inline_selection_target.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_widgets.dart';
-import 'package:y300/shared/widgets/forum_inline_selection_banner.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
 import 'package:y300/l10n/app_localizations.dart';
 import 'package:y300/shared/widgets/app_popup_menu.dart';
@@ -106,6 +105,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
   final _postRouteSession = ThreadPostNavigationSession();
   final _selectionRouteSession = ThreadPostNavigationSession();
   ThreadInlineSelectionTarget? _inlineSelectionTarget;
+  bool _suppressingSelectionExitTap = false;
   ThreadBodyReadingCoordinator? _bodyReadingCoordinator;
   bool _readingResumed = true;
   bool _readingVisible = false;
@@ -415,94 +415,109 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
       diagnostics: historyDiagnostics,
     );
 
+    final activeSelection = _resolveActiveSelection(state);
+    if (_inlineSelectionTarget != null && activeSelection == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _inlineSelectionTarget == null) return;
+        final latest = ref.read(threadDetailControllerProvider(args)).value;
+        if (latest == null || _resolveActiveSelection(latest) == null) {
+          setState(() => _inlineSelectionTarget = null);
+        }
+      });
+    }
+
     final page = Scaffold(
       backgroundColor: palette.background,
-      appBar: _inlineSelectionTarget != null
-          ? ForumInlineSelectionAppBar(onDone: _exitInlineSelection)
-          : AppBar(
-              leading: widget.bodyReadingObserver == null
-                  ? null
-                  : BackButton(
-                      onPressed: () => unawaited(_closeReadingAndPop()),
-                    ),
-              centerTitle: false,
-              title: GestureDetector(
-                key: const Key('thread-detail-appbar-copy-link-area'),
-                behavior: HitTestBehavior.opaque,
-                onLongPress: () {
-                  unawaited(_copyThreadUrl(state));
+      appBar: AppBar(
+        leading: widget.bodyReadingObserver == null
+            ? null
+            : BackButton(
+                onPressed: () {
+                  if (activeSelection != null) {
+                    _exitInlineSelection();
+                    return;
+                  }
+                  unawaited(_closeReadingAndPop());
                 },
-                child: SizedBox(
-                  width: double.infinity,
-                  height: kToolbarHeight,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _ThreadDetailAppBarTitle(
-                      forumName: projection.displayForumName,
-                      initialForumName: widget.initialForumName,
-                    ),
-                  ),
-                ),
               ),
-              actions: [
-                if (state.supports(ThreadDetailCapability.favoriteEntry))
-                  IconButton(
-                    key: const Key('thread-detail-favorite-button'),
-                    tooltip: state.isThreadFavorited
-                        ? l10n.threadDetailUnfavorite
-                        : l10n.threadDetailFavorite,
-                    onPressed:
-                        asyncState.value == null ||
-                            state.isThreadFavoriteActionLoading ||
-                            state.isThreadFavorited
-                        ? null
-                        : controller.favoriteThread,
-                    icon: state.isThreadFavoriteActionLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            state.isThreadFavorited
-                                ? Icons.star
-                                : Icons.star_border_outlined,
-                          ),
-                  ),
-                if (state.supports(ThreadDetailCapability.replyAction))
-                  IconButton(
-                    key: const Key('thread-detail-appbar-reply-button'),
-                    tooltip: l10n.threadDetailReplyPost,
-                    onPressed: asyncState.value == null
-                        ? null
-                        : () {
-                            _openThreadReplyComposer(args, state);
-                          },
-                    icon: const Icon(Icons.reply),
-                  ),
-                _ThreadDetailMoreMenu(
-                  state: state,
-                  onOnlyAuthor: () => _runReadingViewAction(
-                    controller.openOnlyAuthor,
-                    userNavigation: true,
-                  ),
-                  onAllPosts: () => _runReadingViewAction(
-                    controller.openAllPosts,
-                    userNavigation: true,
-                  ),
-                  onReverseOrder: () => _runReadingViewAction(
-                    controller.openReverseOrder,
-                    userNavigation: true,
-                  ),
-                  onNormalOrder: () => _runReadingViewAction(
-                    controller.openNormalOrder,
-                    userNavigation: true,
-                  ),
-                  onCopyUrl: _copyUrl,
-                  onDisplaySettings: _openDisplaySettings,
-                ),
-              ],
+        centerTitle: false,
+        title: GestureDetector(
+          key: const Key('thread-detail-appbar-copy-link-area'),
+          behavior: HitTestBehavior.opaque,
+          onLongPress: () {
+            unawaited(_copyThreadUrl(state));
+          },
+          child: SizedBox(
+            width: double.infinity,
+            height: kToolbarHeight,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _ThreadDetailAppBarTitle(
+                forumName: projection.displayForumName,
+                initialForumName: widget.initialForumName,
+              ),
             ),
+          ),
+        ),
+        actions: [
+          if (state.supports(ThreadDetailCapability.favoriteEntry))
+            IconButton(
+              key: const Key('thread-detail-favorite-button'),
+              tooltip: state.isThreadFavorited
+                  ? l10n.threadDetailUnfavorite
+                  : l10n.threadDetailFavorite,
+              onPressed:
+                  asyncState.value == null ||
+                      state.isThreadFavoriteActionLoading ||
+                      state.isThreadFavorited
+                  ? null
+                  : controller.favoriteThread,
+              icon: state.isThreadFavoriteActionLoading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      state.isThreadFavorited
+                          ? Icons.star
+                          : Icons.star_border_outlined,
+                    ),
+            ),
+          if (state.supports(ThreadDetailCapability.replyAction))
+            IconButton(
+              key: const Key('thread-detail-appbar-reply-button'),
+              tooltip: l10n.threadDetailReplyPost,
+              onPressed: asyncState.value == null
+                  ? null
+                  : () {
+                      _openThreadReplyComposer(args, state);
+                    },
+              icon: const Icon(Icons.reply),
+            ),
+          _ThreadDetailMoreMenu(
+            state: state,
+            onOnlyAuthor: () => _runReadingViewAction(
+              controller.openOnlyAuthor,
+              userNavigation: true,
+            ),
+            onAllPosts: () => _runReadingViewAction(
+              controller.openAllPosts,
+              userNavigation: true,
+            ),
+            onReverseOrder: () => _runReadingViewAction(
+              controller.openReverseOrder,
+              userNavigation: true,
+            ),
+            onNormalOrder: () => _runReadingViewAction(
+              controller.openNormalOrder,
+              userNavigation: true,
+            ),
+            onCopyUrl: _copyUrl,
+            onDisplaySettings: _openDisplaySettings,
+          ),
+        ],
+      ),
       body: NotificationListener<ScrollMetricsNotification>(
         onNotification: _handleQuickScrollMetricsNotification,
         child: NotificationListener<ScrollNotification>(
@@ -566,6 +581,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                                 },
                         )
                       : ForumPullToRefresh(
+                          enabled: activeSelection == null,
                           onRefresh: () => _runReadingViewAction(
                             () => controller.refresh(forceNetwork: true),
                           ),
@@ -639,7 +655,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                                 trigger: trigger,
                               );
                             },
-                            inlineSelectionTarget: _inlineSelectionTarget,
+                            inlineSelectionTarget: activeSelection,
                             onExitInlineSelection: _exitInlineSelection,
                             onOpenSelectedPostLink:
                                 _selectionNavigation.openSelectedLink,
@@ -656,10 +672,22 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                                       post,
                                   pollOption: option,
                                 ),
-                            onTogglePollOption: controller.togglePollOption,
-                            onSubmitPollVote: controller.submitPollVote,
-                            onLoadAllRatings: controller.loadAllRatings,
-                            onLoadMoreComments: controller.loadMoreComments,
+                            onTogglePollOption: (poll, option) {
+                              if (_selectionBlocksNavigationTap) return;
+                              controller.togglePollOption(poll, option);
+                            },
+                            onSubmitPollVote: (poll) {
+                              if (_selectionBlocksNavigationTap) return;
+                              controller.submitPollVote(poll);
+                            },
+                            onLoadAllRatings: (post) {
+                              if (_selectionBlocksNavigationTap) return;
+                              controller.loadAllRatings(post);
+                            },
+                            onLoadMoreComments: (post) {
+                              if (_selectionBlocksNavigationTap) return;
+                              controller.loadMoreComments(post);
+                            },
                           ),
                         ),
                 ),
@@ -673,7 +701,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
         hasContent:
             state.posts.isNotEmpty &&
             (!deferEntry || _entryContentReady) &&
-            _inlineSelectionTarget == null,
+            activeSelection == null,
         backgroundColor: palette.cardElevated,
         foregroundColor: palette.title,
       ),
@@ -682,7 +710,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
       ),
       floatingActionButtonAnimator: FloatingActionButtonAnimator.noAnimation,
     );
-    final interceptPopForSelection = _inlineSelectionTarget != null;
+    final interceptPopForSelection = activeSelection != null;
     // Keep PopScope unconditionally mounted so toggling inline selection never
     // changes tree depth or remounts the Scaffold and its ScrollController.
     return PopScope<void>(
@@ -691,7 +719,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
           (widget.bodyReadingObserver == null || _readingClosing),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (_inlineSelectionTarget != null) {
+        if (activeSelection != null) {
           _exitInlineSelection();
           return;
         }
@@ -1031,17 +1059,59 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     });
   }
 
+  bool get _selectionBlocksNavigationTap =>
+      _inlineSelectionTarget != null || _suppressingSelectionExitTap;
+
   void _exitInlineSelection() {
     if (_inlineSelectionTarget == null || !mounted) return;
+    _suppressingSelectionExitTap = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _suppressingSelectionExitTap = false;
+    });
     setState(() => _inlineSelectionTarget = null);
   }
 
-  void _openPostImages(ThreadPost post, ThreadImageOpenRequest request) =>
-      _postNavigation.openImages(
-        post,
-        request,
-        onBeforeExit: _imageReaderReturnCoordinator.beforeExitFor(request),
-      );
+  ThreadInlineSelectionTarget? _resolveActiveSelection(
+    ThreadDetailPageState state,
+  ) {
+    final target = _inlineSelectionTarget;
+    if (target == null || state.posts.isEmpty) return null;
+    ThreadPost? post;
+    for (final candidate in state.posts) {
+      if (candidate.pid == target.pid) {
+        post = candidate;
+        break;
+      }
+    }
+    if (post == null) return null;
+    switch (target.zone) {
+      case ThreadPostSelectionZone.title:
+        return post.isFirst ? target : null;
+      case ThreadPostSelectionZone.body:
+        return target;
+      case ThreadPostSelectionZone.comments:
+        final commentState = state.commentsByPostId[post.pid];
+        final hasComments =
+            post.comments.isNotEmpty ||
+            (commentState?.comments.isNotEmpty ?? false) ||
+            (commentState?.nextPage ??
+                    (commentState == null ? post.commentNextPage : null)) !=
+                null ||
+            commentState?.hasFailure == true;
+        return hasComments ? target : null;
+      case ThreadPostSelectionZone.ratings:
+        return post.ratingSummary != null ? target : null;
+    }
+  }
+
+  void _openPostImages(ThreadPost post, ThreadImageOpenRequest request) {
+    if (_selectionBlocksNavigationTap) return;
+    _postNavigation.openImages(
+      post,
+      request,
+      onBeforeExit: _imageReaderReturnCoordinator.beforeExitFor(request),
+    );
+  }
 
   Future<void> _openPostActions(
     ThreadDetailArgs args,
@@ -1062,9 +1132,6 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
           await ThreadPostActions(
             context: context,
             ref: ref,
-            selectionRenderPreparer: const DefaultForumHtmlRenderPreparer(
-              enablePlainTextLinks: true,
-            ),
             target: ThreadPostActionContext(
               tid: args.tid,
               fid: state.fid,
@@ -1094,11 +1161,20 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     }
   }
 
-  void _openAuthorProfile(ThreadPost post) => _postNavigation.openAuthor(post);
-  void _openCommentAuthorProfile(ThreadPostCommentEntry comment) =>
-      _postNavigation.openCommentAuthor(comment);
-  void _openRatingAuthorProfile(ThreadPostRating rating) =>
-      _postNavigation.openRatingAuthor(rating);
+  void _openAuthorProfile(ThreadPost post) {
+    if (_selectionBlocksNavigationTap) return;
+    _postNavigation.openAuthor(post);
+  }
+
+  void _openCommentAuthorProfile(ThreadPostCommentEntry comment) {
+    if (_selectionBlocksNavigationTap) return;
+    _postNavigation.openCommentAuthor(comment);
+  }
+
+  void _openRatingAuthorProfile(ThreadPostRating rating) {
+    if (_selectionBlocksNavigationTap) return;
+    _postNavigation.openRatingAuthor(rating);
+  }
 
   void _onTargetVisible(String pid) {
     if (!mounted ||
@@ -1115,7 +1191,11 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     });
   }
 
-  void _openForumLink(String url) => _postNavigation.openLink(url);
+  void _openForumLink(String url) {
+    if (_selectionBlocksNavigationTap) return;
+    _postNavigation.openLink(url);
+  }
+
   Future<void> _copyUrl(String label, String url) =>
       _postNavigation.copyUrl(label, url);
 
