@@ -87,6 +87,7 @@ class ThreadPostActions {
     required ThreadPost sourcePost,
     required ThreadPost displayPost,
     ThreadPollOption? pollOption,
+    VoidCallback? onSelectText,
   }) async {
     if (!active) return null;
     // Keep the displayed text from the long press, including its conversion.
@@ -133,6 +134,10 @@ class ThreadPostActions {
         ).open(editTarget);
         return changed ? ThreadPostMutation.post : null;
       case ThreadPostAction.selectCopy:
+        if (onSelectText != null) {
+          onSelectText();
+          return null;
+        }
         final selectionSession = ThreadPostNavigationSession();
         try {
           await Navigator.of(context).push<void>(

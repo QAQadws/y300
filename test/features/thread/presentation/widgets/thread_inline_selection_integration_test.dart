@@ -1,0 +1,561 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
+import 'package:y300/core/clipboard/clipboard_providers.dart';
+import 'package:y300/core/clipboard/clipboard_text_writer.dart';
+import 'package:y300/features/cache/data/providers/image_cache_providers.dart';
+import 'package:y300/features/cache/domain/models/forum_image_load_spec.dart';
+import 'package:y300/features/cache/domain/services/forum_image_precache_service.dart';
+import 'package:y300/features/content_rendering_shared/content_rendering.dart';
+import 'package:y300/features/history/data/providers/history_providers.dart';
+import 'package:y300/features/history/domain/models/history_models.dart';
+import 'package:y300/features/history/domain/services/history_visit_recorder.dart';
+import 'package:y300/features/thread/data/providers/thread_repository_providers.dart';
+import 'package:y300/features/thread/presentation/thread_detail_page.dart';
+
+import '../../../../test_support/localized_test_app.dart';
+
+void main() {
+  _testForPlatform(
+    'body inline selection scopes to one floor, keeps zero y-shift, auto-selects pressed word, and auto-exits on Copy',
+    (tester) async {
+      final writer = _RecordingWriter();
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>alpha beta gamma</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+            ),
+            ThreadPost(
+              pid: 'p2',
+              author: 'bob',
+              authorId: '2',
+              message: '<p>second floor text</p>',
+              number: 2,
+              isFirst: false,
+              dateline: '2026-12-12 09:01',
+            ),
+          ],
+        ),
+        writer: writer,
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+
+      expect(find.byType(SelectionArea), findsNothing);
+      final body1 = find.byKey(const Key('thread-post-body-p1'));
+      final body2 = find.byKey(const Key('thread-post-body-p2'));
+      final body1TopBefore = tester.getTopLeft(body1).dy;
+
+      // Long-press right on 'beta' in floor 1 body.
+      final betaPoint = _charCenterIn(tester, body1, 'alpha beta gamma', 7);
+      await tester.longPressAt(betaPoint);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('thread-post-action-sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      // Contextual AppBar appears with zero vertical layout shift on the body.
+      expect(
+        find.byKey(const Key('forum-inline-selection-appbar')),
+        findsOneWidget,
+      );
+      expect(tester.getTopLeft(body1).dy, body1TopBefore);
+
+      // Only floor 1 body mounts SelectionArea; floor 2 remains untouched.
+      expect(
+        find.descendant(of: body1, matching: find.byType(SelectionArea)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: body2, matching: find.byType(SelectionArea)),
+        findsNothing,
+      );
+      expect(_selectedTextIn(tester, body1), 'beta');
+      expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+
+      // Tapping Copy writes via shared writer and auto-exits selection mode.
+      final copyLabel = MaterialLocalizations.of(
+        tester.element(find.byType(SelectionArea)),
+      ).copyButtonLabel;
+      await tester.tap(find.text(copyLabel));
+      await tester.pumpAndSettle();
+
+      expect(writer.writes, ['beta']);
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(
+        find.byKey(const Key('forum-inline-selection-appbar')),
+        findsNothing,
+      );
+    },
+  );
+
+  _testForPlatform(
+    'long-pressing comments or ratings scopes inline selection exclusively to that footer section',
+    (tester) async {
+      final writer = _RecordingWriter();
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>post body words</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+              comments: const [
+                ThreadPostCommentEntry(
+                  author: 'carol',
+                  authorId: '3',
+                  message: 'hello commentworld here',
+                  dateline: '2026-12-12 09:05',
+                ),
+              ],
+              ratingSummary: const ThreadPostRatingSummary(
+                participantText: '1 人',
+                scoreText: '+2',
+                ratings: [
+                  ThreadPostRating(
+                    userName: 'dave',
+                    userId: '4',
+                    score: '+2',
+                    reason: 'great ratingword indeed',
+                  ),
+                ],
+                viewAllUrl: 'https://bbs.yamibo.com/forum.php?mod=misc&action=viewratings&tid=100&pid=p1',
+              ),
+            ),
+          ],
+        ),
+        writer: writer,
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+
+      final bodyFinder = find.byKey(const Key('thread-post-body-p1'));
+      final commentsFinder = find.byKey(
+        const Key('thread-post-comment-section'),
+      );
+      final ratingsFinder = find.byKey(const Key('thread-post-rating-section'));
+
+      // 1. Select inside comments section.
+      final commentPoint = _charCenterIn(
+        tester,
+        commentsFinder,
+        'hello commentworld here',
+        10,
+      );
+      await tester.longPressAt(commentPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(
+        find.ancestor(of: commentsFinder, matching: find.byType(SelectionArea)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: bodyFinder, matching: find.byType(SelectionArea)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(of: ratingsFinder, matching: find.byType(SelectionArea)),
+        findsNothing,
+      );
+      expect(_selectedTextIn(tester, commentsFinder), 'commentworld');
+
+      final copyLabel1 = MaterialLocalizations.of(
+        tester.element(find.byType(SelectionArea)),
+      ).copyButtonLabel;
+      await tester.tap(find.text(copyLabel1));
+      await tester.pumpAndSettle();
+      expect(writer.writes, ['commentworld']);
+      expect(find.byType(SelectionArea), findsNothing);
+
+      // 2. Select inside ratings section.
+      final ratingPoint = _charCenterIn(
+        tester,
+        ratingsFinder,
+        'great ratingword indeed',
+        9,
+      );
+      await tester.longPressAt(ratingPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(
+        find.ancestor(of: ratingsFinder, matching: find.byType(SelectionArea)),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: bodyFinder, matching: find.byType(SelectionArea)),
+        findsNothing,
+      );
+      expect(
+        find.ancestor(of: commentsFinder, matching: find.byType(SelectionArea)),
+        findsNothing,
+      );
+      expect(_selectedTextIn(tester, ratingsFinder), 'ratingword');
+
+      final copyLabel2 = MaterialLocalizations.of(
+        tester.element(find.byType(SelectionArea)),
+      ).copyButtonLabel;
+      await tester.tap(find.text(copyLabel2));
+      await tester.pumpAndSettle();
+      expect(writer.writes, ['commentworld', 'ratingword']);
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+
+  _testForPlatform(
+    'system back exits inline selection first without popping ThreadDetailPage and preserves collapse state',
+    (tester) async {
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message:
+                  '<p>alpha beta gamma</p>'
+                  '<div id="fold" class="showcollapse_box">'
+                  '<div class="showcollapse_title">Details</div>'
+                  '<div class="showcollapse_content"><p>kept expanded</p></div>'
+                  '</div>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+            ),
+          ],
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: LocalizedTestApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const ThreadDetailPage(tid: '100', subject: 'Test'),
+                    ),
+                  ),
+                  child: const Text('Open thread'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open thread'));
+      await tester.pumpAndSettle();
+
+      final expandedText = find.textContaining(
+        'kept expanded',
+        findRichText: true,
+      );
+      expect(expandedText, findsNothing);
+      await tester.tap(
+        find.byKey(const Key('forum-html-collapse-toggle-p1-fold')),
+      );
+      await tester.pumpAndSettle();
+      expect(expandedText, findsOneWidget);
+
+      final body1 = find.byKey(const Key('thread-post-body-p1'));
+      await tester.longPressAt(
+        _charCenterIn(tester, body1, 'alpha beta gamma', 7),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(expandedText, findsOneWidget);
+
+      // First system back exits selection only; thread page stays mounted and collapse stays open.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.byType(ThreadDetailPage), findsOneWidget);
+      expect(expandedText, findsOneWidget);
+
+      // Second system back pops ThreadDetailPage.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(ThreadDetailPage), findsNothing);
+      expect(find.text('Open thread'), findsOneWidget);
+    },
+  );
+
+  _testForPlatform(
+    'chunked long post scopes inline selection only to the pressed chunk',
+    (tester) async {
+      final writer = _RecordingWriter();
+      final longParagraphs = List<String>.generate(
+        700,
+        (i) =>
+            '<p>chunkline$i wordalpha$i wordbeta$i filler text for length</p>',
+      ).join();
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'long1',
+              author: 'alice',
+              authorId: '1',
+              message: longParagraphs,
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+            ),
+          ],
+        ),
+        writer: writer,
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const LocalizedTestApp(
+            home: ThreadDetailPage(
+              tid: '100',
+              subject: 'Inline selection test',
+            ),
+          ),
+        ),
+      );
+      final chunk0 = find.byKey(
+        const ValueKey('thread-post-body-chunk-long1-0'),
+      );
+      await tester.runAsync(() async {
+        for (var i = 0; i < 60; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+          await tester.pump();
+          if (chunk0.evaluate().isNotEmpty &&
+              find
+                  .descendant(of: chunk0, matching: find.byType(RichText))
+                  .evaluate()
+                  .isNotEmpty) {
+            break;
+          }
+        }
+      });
+      await tester.pump();
+      expect(chunk0, findsOneWidget);
+      final chunk1 = find.byKey(
+        const ValueKey('thread-post-body-chunk-long1-1'),
+      );
+
+      final wordPoint = _charCenterIn(tester, chunk0, 'wordalpha0', 4);
+      await tester.longPressAt(wordPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(
+        find.descendant(of: chunk0, matching: find.byType(SelectionArea)),
+        findsOneWidget,
+      );
+      if (chunk1.evaluate().isNotEmpty) {
+        expect(
+          find.descendant(of: chunk1, matching: find.byType(SelectionArea)),
+          findsNothing,
+        );
+      }
+      expect(_selectedTextIn(tester, chunk0), 'wordalpha0');
+
+      final copyLabel = MaterialLocalizations.of(
+        tester.element(find.byType(SelectionArea)),
+      ).copyButtonLabel;
+      await tester.tap(find.text(copyLabel));
+      await tester.pumpAndSettle();
+      expect(writer.writes, ['wordalpha0']);
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
+}
+
+void _testForPlatform(
+  String description,
+  WidgetTesterCallback body, {
+  TargetPlatform platform = TargetPlatform.android,
+}) =>
+    testWidgets(description, body, variant: TargetPlatformVariant({platform}));
+
+ThreadDetailData _detail({required List<ThreadPost> posts}) => ThreadDetailData(
+  tid: '100',
+  fid: '33',
+  subject: 'Inline selection test',
+  author: 'alice',
+  replies: posts.length,
+  views: 42,
+  currentPage: 1,
+  perPage: 20,
+  posts: posts,
+);
+
+ProviderContainer _container({
+  required ThreadDetailData detail,
+  ClipboardTextWriter? writer,
+}) => ProviderContainer(
+  overrides: [
+    threadRepositoryProvider.overrideWithValue(_StaticThreadRepository(detail)),
+    forumHtmlReaderPreferencesRepositoryProvider.overrideWithValue(
+      _StaticPreferencesRepository(),
+    ),
+    forumImagePrecacheServiceProvider.overrideWithValue(
+      const _NoopPrecacheService(),
+    ),
+    historyVisitRecorderProvider.overrideWithValue(
+      const _NoopHistoryRecorder(),
+    ),
+    if (writer != null) clipboardTextWriterProvider.overrideWithValue(writer),
+  ],
+);
+
+Future<void> _pumpThreadPage(
+  WidgetTester tester,
+  ProviderContainer container,
+) async {
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: const LocalizedTestApp(
+        home: ThreadDetailPage(tid: '100', subject: 'Inline selection test'),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Offset _charCenterIn(
+  WidgetTester tester,
+  Finder scope,
+  String needle,
+  int offsetInNeedle,
+) {
+  final paragraphs = tester.renderObjectList<RenderParagraph>(
+    find.descendant(of: scope, matching: find.byType(RichText)),
+  );
+  for (final paragraph in paragraphs) {
+    final text = paragraph.text.toPlainText();
+    final idx = text.indexOf(needle);
+    if (idx < 0) continue;
+    final targetOffset = idx + offsetInNeedle;
+    final boxes = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: targetOffset, extentOffset: targetOffset + 1),
+    );
+    if (boxes.isEmpty) continue;
+    return paragraph.localToGlobal(boxes.first.toRect().center);
+  }
+  fail('Could not find "$needle" in $scope');
+}
+
+String _selectedTextIn(WidgetTester tester, Finder scope) {
+  final paragraphs = tester.renderObjectList<RenderParagraph>(
+    find.descendant(of: scope, matching: find.byType(RichText)),
+  );
+  final buffer = StringBuffer();
+  for (final paragraph in paragraphs) {
+    final text = paragraph.text.toPlainText();
+    for (final selection in paragraph.selections) {
+      buffer.write(text.substring(selection.start, selection.end));
+    }
+  }
+  return buffer.toString();
+}
+
+class _StaticThreadRepository implements ThreadRepository {
+  _StaticThreadRepository(this.detail);
+  final ThreadDetailData detail;
+
+  @override
+  ThreadDetailSourceCapabilities get capabilities =>
+      ThreadDetailSourceCapabilities.full;
+
+  @override
+  Future<DataReadResult<ThreadDetailData, ThreadDetailReadCapabilities>>
+  getThreadDetail({
+    required String tid,
+    int page = 1,
+    ThreadDetailQuery query = const ThreadDetailQuery(),
+  }) async => DataReadSuccess(
+    data: detail,
+    capabilities: ThreadDetailReadCapabilities(
+      values: DataCapabilitySet<ThreadDetailCapability>.supported({
+        ThreadDetailCapability.replyAction,
+        ThreadDetailCapability.ratingSummary,
+        ThreadDetailCapability.commentAction,
+        ThreadDetailCapability.ratingAction,
+      }),
+      paginationPrecision: PaginationPrecision.exact,
+    ),
+    metadata: const DataReadMetadata.network(),
+  );
+}
+
+class _StaticPreferencesRepository
+    implements ForumHtmlReaderPreferencesRepository {
+  @override
+  Future<ForumHtmlReaderPreferences> load() async =>
+      ForumHtmlReaderPreferences.defaults();
+
+  @override
+  Future<void> save(ForumHtmlReaderPreferences preferences) async {}
+}
+
+class _NoopPrecacheService implements ForumImagePrecacheService {
+  const _NoopPrecacheService();
+
+  @override
+  Future<ForumImagePrecacheResult> ensureDiskCached(
+    ForumImageLoadSpec spec,
+  ) async => const ForumImagePrecacheResult(success: true);
+
+  @override
+  Future<ForumImagePrecacheResult> precacheDecoded({
+    required BuildContext context,
+    required ForumImageLoadSpec spec,
+    Size? expectedDisplaySize,
+  }) async => const ForumImagePrecacheResult(success: true);
+}
+
+class _NoopHistoryRecorder implements HistoryVisitRecorder {
+  const _NoopHistoryRecorder();
+
+  @override
+  Future<void> record(HistoryVisitDraft draft) async {}
+}
+
+class _RecordingWriter implements ClipboardTextWriter {
+  final writes = <String>[];
+
+  @override
+  Future<void> writeText(String text) async {
+    writes.add(text);
+  }
+}

@@ -13,6 +13,7 @@ class _ThreadPostCardHeaderEntry extends StatelessWidget {
     required this.highlighted,
     required this.palette,
     required this.imageReferer,
+    this.defaultBodyChunkOrdinal,
     required this.onOpenAuthorProfile,
     required this.onOpenPostActions,
   });
@@ -24,15 +25,22 @@ class _ThreadPostCardHeaderEntry extends StatelessWidget {
   final bool highlighted;
   final ThreadDetailNativePalette palette;
   final String? imageReferer;
+  final int? defaultBodyChunkOrdinal;
   final ValueChanged<ThreadPost> onOpenAuthorProfile;
-  final ValueChanged<ThreadPost> onOpenPostActions;
+  final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
 
   @override
   Widget build(BuildContext context) {
     final post = displayPost;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: () => onOpenPostActions(sourcePost),
+      onLongPress: () => onOpenPostActions(
+        ThreadPostActionTrigger(
+          post: sourcePost,
+          zone: ThreadPostSelectionZone.body,
+          chunkOrdinal: defaultBodyChunkOrdinal,
+        ),
+      ),
       child: Container(
         key: Key('thread-post-card-${post.pid}'),
         padding: const EdgeInsets.fromLTRB(
@@ -108,6 +116,10 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
     required this.onHtmlFirstImageFallbackAspectRatio,
     required this.onHtmlFirstBlockImageResolved,
     required this.onOpenPostActions,
+    this.inlineSelectionTarget,
+    this.onExitInlineSelection,
+    this.onOpenSelectedPostLink,
+    this.isSelectionCurrent,
     required this.imageViewportCoordinator,
     this.imageAnchorController,
     required this.imagePrecacheService,
@@ -161,14 +173,35 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
   final Object? layoutIdentity;
   final int? chunkOrdinal;
   final bool enableSafeDisplayPlanning;
-  final ValueChanged<ThreadPost> onOpenPostActions;
+  final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
+  final ThreadInlineSelectionTarget? inlineSelectionTarget;
+  final VoidCallback? onExitInlineSelection;
+  final ForumSelectionLinkOpener? onOpenSelectedPostLink;
+  final bool Function()? isSelectionCurrent;
+
+  static void _ignoreLink(String _) {}
 
   @override
   Widget build(BuildContext context) {
     final post = displayPost;
+    final isSelectingBody =
+        inlineSelectionTarget?.matchesBody(
+          sourcePost.pid,
+          chunkOrdinal: chunkOrdinal,
+        ) ==
+        true;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: () => onOpenPostActions(sourcePost),
+      onLongPressStart: isSelectingBody
+          ? null
+          : (details) => onOpenPostActions(
+              ThreadPostActionTrigger(
+                post: sourcePost,
+                zone: ThreadPostSelectionZone.body,
+                chunkOrdinal: chunkOrdinal,
+                globalPosition: details.globalPosition,
+              ),
+            ),
       child: Container(
         padding: EdgeInsets.fromLTRB(
           ForumContentSpacing.postBodyHorizontal,
@@ -186,76 +219,94 @@ class _ThreadPostCardBodyEntry extends StatelessWidget {
         child: DefaultTextStyle.merge(
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: palette.bodyText, height: 1.5),
-          child: bodyManifest != null
-              ? LayoutBuilder(
-                  builder: (context, constraints) => _ThreadPostChunkBody(
-                    manifest: bodyManifest!,
-                    preparation: chunkPreparation!,
-                    store: preparedBodyStore!,
-                    // Parent constraints can change without MediaQuery changing.
-                    layoutIdentity: (
-                      layoutIdentity!,
-                      constraints.maxWidth,
-                      DefaultTextStyle.of(context).style,
+          child: ThreadInlineBodySelectionScope(
+            active: isSelectingBody,
+            displayHtml: post.message,
+            selectionSession: isSelectingBody
+                ? inlineSelectionTarget?.session
+                : null,
+            initialSelectionPosition: isSelectingBody
+                ? inlineSelectionTarget?.initialSelectionPosition
+                : null,
+            onOpenSelectedPostLink: onOpenSelectedPostLink,
+            isCurrent: isSelectionCurrent,
+            onExitRequested: onExitInlineSelection,
+            child: bodyManifest != null
+                ? LayoutBuilder(
+                    builder: (context, constraints) => _ThreadPostChunkBody(
+                      manifest: bodyManifest!,
+                      preparation: chunkPreparation!,
+                      store: preparedBodyStore!,
+                      // Parent constraints can change without MediaQuery changing.
+                      layoutIdentity: (
+                        layoutIdentity!,
+                        constraints.maxWidth,
+                        DefaultTextStyle.of(context).style,
+                      ),
+                      ordinal: chunkOrdinal!,
+                      post: post,
+                      sourcePost: sourcePost,
+                      theme: const ForumHtmlRenderThemeFactory()
+                          .fromThreadPalette(
+                            palette: palette,
+                            brightness: Theme.of(context).brightness,
+                          ),
+                      onPreparedBody: onPreparedBody!,
+                      preparerSelector: preparerSelector,
+                      onOpenPostLink: isSelectingBody
+                          ? _ignoreLink
+                          : onOpenPostLink,
                     ),
-                    ordinal: chunkOrdinal!,
+                  )
+                : ThreadPostHtmlBody(
                     post: post,
                     sourcePost: sourcePost,
+                    renderPreparer: enableSafeDisplayPlanning
+                        ? const DefaultForumHtmlRenderPreparer(
+                            enablePlainTextLinks: true,
+                            enableSafeDisplayPlanning: true,
+                          )
+                        : const DefaultForumHtmlRenderPreparer(
+                            enablePlainTextLinks: true,
+                          ),
+                    threadId: threadId,
+                    imageReferer: imageReferer,
+                    onOpenPostLink: isSelectingBody
+                        ? _ignoreLink
+                        : onOpenPostLink,
+                    onOpenPostImage: isSelectingBody || onOpenPostImages == null
+                        ? null
+                        : (_, request) =>
+                              onOpenPostImages!.call(sourcePost, request),
                     theme: const ForumHtmlRenderThemeFactory()
                         .fromThreadPalette(
                           palette: palette,
                           brightness: Theme.of(context).brightness,
                         ),
-                    onPreparedBody: onPreparedBody!,
-                    preparerSelector: preparerSelector,
-                    onOpenPostLink: onOpenPostLink,
-                  ),
-                )
-              : ThreadPostHtmlBody(
-                  post: post,
-                  sourcePost: sourcePost,
-                  renderPreparer: enableSafeDisplayPlanning
-                      ? const DefaultForumHtmlRenderPreparer(
-                          enablePlainTextLinks: true,
-                          enableSafeDisplayPlanning: true,
-                        )
-                      : const DefaultForumHtmlRenderPreparer(
-                          enablePlainTextLinks: true,
+                    onImageFallback: onHtmlFirstImageFallback,
+                    onImageLayoutShift: onHtmlFirstImageLayoutShift,
+                    imageFallbackAspectRatioFor: (spec, request) =>
+                        onHtmlFirstImageFallbackAspectRatio(
+                          sourcePost,
+                          spec,
+                          request,
                         ),
-                  threadId: threadId,
-                  imageReferer: imageReferer,
-                  onOpenPostLink: onOpenPostLink,
-                  onOpenPostImage: onOpenPostImages == null
-                      ? null
-                      : (_, request) =>
-                            onOpenPostImages!.call(sourcePost, request),
-                  theme: const ForumHtmlRenderThemeFactory().fromThreadPalette(
-                    palette: palette,
-                    brightness: Theme.of(context).brightness,
+                    onBlockImageResolved: (spec, request, size) =>
+                        onHtmlFirstBlockImageResolved(
+                          sourcePost,
+                          spec,
+                          request,
+                          size,
+                        ),
+                    imageViewportCoordinator: imageViewportCoordinator,
+                    imageAnchorController: imageAnchorController,
+                    imagePrecacheService: imagePrecacheService,
+                    readingCoordinator: bodyReadingCoordinator,
+                    wholeBodyPresentation: wholeBodyPresentation,
+                    onPreparedBody: onPreparedBody,
+                    preparerSelector: preparerSelector,
                   ),
-                  onImageFallback: onHtmlFirstImageFallback,
-                  onImageLayoutShift: onHtmlFirstImageLayoutShift,
-                  imageFallbackAspectRatioFor: (spec, request) =>
-                      onHtmlFirstImageFallbackAspectRatio(
-                        sourcePost,
-                        spec,
-                        request,
-                      ),
-                  onBlockImageResolved: (spec, request, size) =>
-                      onHtmlFirstBlockImageResolved(
-                        sourcePost,
-                        spec,
-                        request,
-                        size,
-                      ),
-                  imageViewportCoordinator: imageViewportCoordinator,
-                  imageAnchorController: imageAnchorController,
-                  imagePrecacheService: imagePrecacheService,
-                  readingCoordinator: bodyReadingCoordinator,
-                  wholeBodyPresentation: wholeBodyPresentation,
-                  onPreparedBody: onPreparedBody,
-                  preparerSelector: preparerSelector,
-                ),
+          ),
         ),
       ),
     );
@@ -272,7 +323,12 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
     required this.state,
     required this.highlighted,
     required this.imageReferer,
+    this.defaultBodyChunkOrdinal,
     required this.onOpenPostActions,
+    this.inlineSelectionTarget,
+    this.onExitInlineSelection,
+    this.isSelectionCurrent,
+    this.clipboardTextWriter,
     this.onOpenPollOptionActions,
     required this.onOpenPostLink,
     required this.onOpenCommentAuthorProfile,
@@ -293,7 +349,12 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
   final ThreadDetailPageState state;
   final bool highlighted;
   final String? imageReferer;
-  final ValueChanged<ThreadPost> onOpenPostActions;
+  final int? defaultBodyChunkOrdinal;
+  final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
+  final ThreadInlineSelectionTarget? inlineSelectionTarget;
+  final VoidCallback? onExitInlineSelection;
+  final bool Function()? isSelectionCurrent;
+  final ClipboardTextWriter? clipboardTextWriter;
   final ThreadPollOptionActionCallback? onOpenPollOptionActions;
   final ValueChanged<String> onOpenPostLink;
   final ValueChanged<ThreadPostCommentEntry> onOpenCommentAuthorProfile;
@@ -339,9 +400,21 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
         showComments ||
         post.ratingSummary != null ||
         showEmptyInteractionHint;
+    final isSelectingComments =
+        inlineSelectionTarget?.matchesComments(sourcePost.pid) == true;
+    final isSelectingRatings =
+        inlineSelectionTarget?.matchesRatings(sourcePost.pid) == true;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: () => onOpenPostActions(sourcePost),
+      onLongPress: (isSelectingComments || isSelectingRatings)
+          ? null
+          : () => onOpenPostActions(
+              ThreadPostActionTrigger(
+                post: sourcePost,
+                zone: ThreadPostSelectionZone.body,
+                chunkOrdinal: defaultBodyChunkOrdinal,
+              ),
+            ),
       child: Container(
         margin: const EdgeInsets.only(bottom: ForumContentSpacing.postCardGap),
         padding: EdgeInsets.fromLTRB(
@@ -403,52 +476,118 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
             ],
             if (showComments) ...[
               if (post.poll != null) const SizedBox(height: 10),
-              ThreadPostCommentSection(
-                expanded: footerExpansion.value.comments,
-                onExpansionChanged: (expanded) => footerExpansion.value = (
-                  comments: expanded,
-                  ratings: footerExpansion.value.ratings,
-                  poll: footerExpansion.value.poll,
-                ),
-                comments: visibleComments,
-                continuation: commentState,
-                nextPage: nextCommentPage,
-                onLoadMore: onLoadMoreComments == null
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPressStart: isSelectingComments
                     ? null
-                    : () => onLoadMoreComments!(sourcePost),
-                imageReferer: imageReferer,
-                palette: palette,
-                onOpenAuthorProfile: (displayComment) {
-                  final index = visibleComments.indexOf(displayComment);
-                  if (index >= 0 && index < sourcePost.comments.length) {
-                    onOpenCommentAuthorProfile(sourcePost.comments[index]);
-                  } else if (index >= sourcePost.comments.length &&
-                      index - sourcePost.comments.length <
-                          (commentState?.comments.length ?? 0)) {
-                    onOpenCommentAuthorProfile(
-                      commentState!.comments[index -
-                          sourcePost.comments.length],
-                    );
-                  }
-                },
+                    : (details) => onOpenPostActions(
+                        ThreadPostActionTrigger(
+                          post: sourcePost,
+                          zone: ThreadPostSelectionZone.comments,
+                          globalPosition: details.globalPosition,
+                        ),
+                      ),
+                child: ForumInlineSelectionScope(
+                  active: isSelectingComments,
+                  selectionSession: isSelectingComments
+                      ? inlineSelectionTarget?.session
+                      : null,
+                  initialSelectionPosition: isSelectingComments
+                      ? inlineSelectionTarget?.initialSelectionPosition
+                      : null,
+                  clipboardTextWriter: isSelectingComments
+                      ? clipboardTextWriter
+                      : null,
+                  isCurrent: isSelectionCurrent,
+                  onExitRequested: onExitInlineSelection,
+                  highlightBorderRadius: BorderRadius.circular(10),
+                  child: ThreadPostCommentSection(
+                    expanded: footerExpansion.value.comments,
+                    onExpansionChanged: (expanded) => footerExpansion.value = (
+                      comments: expanded,
+                      ratings: footerExpansion.value.ratings,
+                      poll: footerExpansion.value.poll,
+                    ),
+                    comments: visibleComments,
+                    continuation: commentState,
+                    nextPage: nextCommentPage,
+                    onLoadMore:
+                        isSelectingComments || onLoadMoreComments == null
+                        ? null
+                        : () => onLoadMoreComments!(sourcePost),
+                    imageReferer: imageReferer,
+                    palette: palette,
+                    onOpenAuthorProfile: isSelectingComments
+                        ? null
+                        : (displayComment) {
+                            final index = visibleComments.indexOf(
+                              displayComment,
+                            );
+                            if (index >= 0 &&
+                                index < sourcePost.comments.length) {
+                              onOpenCommentAuthorProfile(
+                                sourcePost.comments[index],
+                              );
+                            } else if (index >= sourcePost.comments.length &&
+                                index - sourcePost.comments.length <
+                                    (commentState?.comments.length ?? 0)) {
+                              onOpenCommentAuthorProfile(
+                                commentState!.comments[index -
+                                    sourcePost.comments.length],
+                              );
+                            }
+                          },
+                  ),
+                ),
               ),
             ],
             if (post.ratingSummary != null) ...[
               if (post.poll != null || showComments) const SizedBox(height: 10),
-              ThreadPostRatingSection(
-                expanded: footerExpansion.value.ratings,
-                onExpansionChanged: (expanded) => footerExpansion.value = (
-                  comments: footerExpansion.value.comments,
-                  ratings: expanded,
-                  poll: footerExpansion.value.poll,
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onLongPressStart: isSelectingRatings
+                    ? null
+                    : (details) => onOpenPostActions(
+                        ThreadPostActionTrigger(
+                          post: sourcePost,
+                          zone: ThreadPostSelectionZone.ratings,
+                          globalPosition: details.globalPosition,
+                        ),
+                      ),
+                child: ForumInlineSelectionScope(
+                  active: isSelectingRatings,
+                  selectionSession: isSelectingRatings
+                      ? inlineSelectionTarget?.session
+                      : null,
+                  initialSelectionPosition: isSelectingRatings
+                      ? inlineSelectionTarget?.initialSelectionPosition
+                      : null,
+                  clipboardTextWriter: isSelectingRatings
+                      ? clipboardTextWriter
+                      : null,
+                  isCurrent: isSelectionCurrent,
+                  onExitRequested: onExitInlineSelection,
+                  highlightBorderRadius: BorderRadius.circular(10),
+                  child: ThreadPostRatingSection(
+                    expanded: footerExpansion.value.ratings,
+                    onExpansionChanged: (expanded) => footerExpansion.value = (
+                      comments: footerExpansion.value.comments,
+                      ratings: expanded,
+                      poll: footerExpansion.value.poll,
+                    ),
+                    summary: post.ratingSummary!,
+                    viewState:
+                        displayRatingsByPostId[sourcePost.pid.trim()] ??
+                        const ThreadPostRatingsViewState.idle(),
+                    palette: palette,
+                    onLoadAllRatings: isSelectingRatings
+                        ? null
+                        : () => onLoadAllRatings(sourcePost),
+                    onOpenAuthorProfile: isSelectingRatings
+                        ? null
+                        : onOpenRatingAuthorProfile,
+                  ),
                 ),
-                summary: post.ratingSummary!,
-                viewState:
-                    displayRatingsByPostId[sourcePost.pid.trim()] ??
-                    const ThreadPostRatingsViewState.idle(),
-                palette: palette,
-                onLoadAllRatings: () => onLoadAllRatings(sourcePost),
-                onOpenAuthorProfile: onOpenRatingAuthorProfile,
               ),
             ],
             if (showEmptyInteractionHint &&
@@ -482,6 +621,11 @@ class _ThreadPostCardEntry extends StatefulWidget {
     required this.onHtmlFirstImageFallbackAspectRatio,
     required this.onHtmlFirstBlockImageResolved,
     required this.onOpenPostActions,
+    this.inlineSelectionTarget,
+    this.onExitInlineSelection,
+    this.onOpenSelectedPostLink,
+    this.isSelectionCurrent,
+    this.clipboardTextWriter,
     this.onOpenPollOptionActions,
     required this.onOpenCommentAuthorProfile,
     this.onOpenRatingAuthorProfile,
@@ -533,7 +677,12 @@ class _ThreadPostCardEntry extends StatefulWidget {
     Size size,
   )
   onHtmlFirstBlockImageResolved;
-  final ValueChanged<ThreadPost> onOpenPostActions;
+  final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
+  final ThreadInlineSelectionTarget? inlineSelectionTarget;
+  final VoidCallback? onExitInlineSelection;
+  final ForumSelectionLinkOpener? onOpenSelectedPostLink;
+  final bool Function()? isSelectionCurrent;
+  final ClipboardTextWriter? clipboardTextWriter;
   final ThreadPollOptionActionCallback? onOpenPollOptionActions;
   final ValueChanged<ThreadPostCommentEntry> onOpenCommentAuthorProfile;
   final ValueChanged<ThreadPostRating>? onOpenRatingAuthorProfile;
@@ -570,7 +719,13 @@ class _ThreadPostCardEntryState extends State<_ThreadPostCardEntry>
   @override
   void didUpdateWidget(covariant _ThreadPostCardEntry oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.keepAlive != widget.keepAlive) updateKeepAlive();
+    final oldSelected =
+        oldWidget.inlineSelectionTarget?.pid == oldWidget.sourcePost.pid;
+    final newSelected =
+        widget.inlineSelectionTarget?.pid == widget.sourcePost.pid;
+    if (oldWidget.keepAlive != widget.keepAlive || oldSelected != newSelected) {
+      updateKeepAlive();
+    }
     if (oldWidget.sourcePost.pid != widget.sourcePost.pid ||
         oldWidget.postIndex != widget.postIndex ||
         oldWidget.onPostBuilt != widget.onPostBuilt) {
@@ -612,6 +767,10 @@ class _ThreadPostCardEntryState extends State<_ThreadPostCardEntry>
               widget.onHtmlFirstImageFallbackAspectRatio,
           onHtmlFirstBlockImageResolved: widget.onHtmlFirstBlockImageResolved,
           onOpenPostActions: widget.onOpenPostActions,
+          inlineSelectionTarget: widget.inlineSelectionTarget,
+          onExitInlineSelection: widget.onExitInlineSelection,
+          onOpenSelectedPostLink: widget.onOpenSelectedPostLink,
+          isSelectionCurrent: widget.isSelectionCurrent,
           imageViewportCoordinator: widget.imageViewportCoordinator,
           imageAnchorController: widget.imageAnchorController,
           imagePrecacheService: widget.imagePrecacheService,
@@ -631,6 +790,10 @@ class _ThreadPostCardEntryState extends State<_ThreadPostCardEntry>
           highlighted: widget.highlighted,
           imageReferer: widget.imageReferer,
           onOpenPostActions: widget.onOpenPostActions,
+          inlineSelectionTarget: widget.inlineSelectionTarget,
+          onExitInlineSelection: widget.onExitInlineSelection,
+          isSelectionCurrent: widget.isSelectionCurrent,
+          clipboardTextWriter: widget.clipboardTextWriter,
           onOpenPollOptionActions: widget.onOpenPollOptionActions,
           onOpenPostLink: widget.onOpenPostLink,
           onOpenCommentAuthorProfile: widget.onOpenCommentAuthorProfile,
@@ -648,7 +811,9 @@ class _ThreadPostCardEntryState extends State<_ThreadPostCardEntry>
   }
 
   @override
-  bool get wantKeepAlive => widget.keepAlive;
+  bool get wantKeepAlive =>
+      widget.keepAlive ||
+      widget.inlineSelectionTarget?.pid == widget.sourcePost.pid;
 
   void _scheduleNotify() {
     final callback = widget.onPostBuilt;
@@ -732,6 +897,12 @@ class ThreadPostCard extends StatelessWidget {
     this.onOpenCommentAuthorProfile,
     this.onOpenRatingAuthorProfile,
     this.onOpenPostActions,
+    this.onOpenPostActionsWithTrigger,
+    this.inlineSelectionTarget,
+    this.onExitInlineSelection,
+    this.onOpenSelectedPostLink,
+    this.isSelectionCurrent,
+    this.clipboardTextWriter,
     this.onOpenPollOptionActions,
     this.interactionPolicy = const ThreadPostCardInteractionPolicy.full(),
     this.avatarFallbackPolicy = ForumAvatarFallbackPolicy.neutralSurface,
@@ -767,6 +938,12 @@ class ThreadPostCard extends StatelessWidget {
   final ValueChanged<ThreadPostCommentEntry>? onOpenCommentAuthorProfile;
   final ValueChanged<ThreadPostRating>? onOpenRatingAuthorProfile;
   final ValueChanged<ThreadPost>? onOpenPostActions;
+  final ValueChanged<ThreadPostActionTrigger>? onOpenPostActionsWithTrigger;
+  final ThreadInlineSelectionTarget? inlineSelectionTarget;
+  final VoidCallback? onExitInlineSelection;
+  final ForumSelectionLinkOpener? onOpenSelectedPostLink;
+  final bool Function()? isSelectionCurrent;
+  final ClipboardTextWriter? clipboardTextWriter;
   final ThreadPollOptionActionCallback? onOpenPollOptionActions;
   final ThreadPostCardInteractionPolicy interactionPolicy;
   final ForumAvatarFallbackPolicy avatarFallbackPolicy;
@@ -794,6 +971,27 @@ class ThreadPostCard extends StatelessWidget {
     final postActionCallback = interactionPolicy.allowPostActions
         ? onOpenPostActions
         : null;
+    final postActionTriggerCallback = interactionPolicy.allowPostActions
+        ? onOpenPostActionsWithTrigger
+        : null;
+    void openPostActionTrigger(ThreadPostActionTrigger trigger) {
+      if (postActionTriggerCallback != null) {
+        postActionTriggerCallback(trigger);
+        return;
+      }
+      postActionCallback?.call(trigger.post);
+    }
+
+    final hasPostActions =
+        postActionTriggerCallback != null || postActionCallback != null;
+    final isSelectingBody =
+        inlineSelectionTarget?.matchesBody(post.pid) == true;
+    final isSelectingComments =
+        inlineSelectionTarget?.matchesComments(post.pid) == true;
+    final isSelectingRatings =
+        inlineSelectionTarget?.matchesRatings(post.pid) == true;
+    final isSelectingAny =
+        isSelectingBody || isSelectingComments || isSelectingRatings;
     final commentAuthorProfileCallback =
         interactionPolicy.allowCommentAuthorProfile
         ? onOpenCommentAuthorProfile
@@ -877,47 +1075,75 @@ class ThreadPostCard extends StatelessWidget {
           ),
           if (showBody) ...[
             const SizedBox(height: 8),
-            DefaultTextStyle.merge(
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: palette.bodyText, height: 1.5),
-              child: ThreadPostHtmlBody(
-                key: Key('thread-post-${post.pid}'),
-                post: post,
-                threadId: threadId,
-                imageReferer: resolvedImageReferer ?? '',
-                onOpenPostLink: linkCallback,
-                onOpenPostImage: imageOpenCallback,
-                theme: const ForumHtmlRenderThemeFactory().fromThreadPalette(
-                  palette: resolvedPalette,
-                  brightness: Theme.of(context).brightness,
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPressStart: !hasPostActions || isSelectingBody
+                  ? null
+                  : (details) => openPostActionTrigger(
+                      ThreadPostActionTrigger(
+                        post: post,
+                        zone: ThreadPostSelectionZone.body,
+                        globalPosition: details.globalPosition,
+                      ),
+                    ),
+              child: DefaultTextStyle.merge(
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: palette.bodyText, height: 1.5),
+                child: ThreadInlineBodySelectionScope(
+                  active: isSelectingBody,
+                  displayHtml: post.message,
+                  selectionSession: isSelectingBody
+                      ? inlineSelectionTarget?.session
+                      : null,
+                  initialSelectionPosition: isSelectingBody
+                      ? inlineSelectionTarget?.initialSelectionPosition
+                      : null,
+                  onOpenSelectedPostLink: onOpenSelectedPostLink,
+                  isCurrent: isSelectionCurrent,
+                  onExitRequested: onExitInlineSelection,
+                  child: ThreadPostHtmlBody(
+                    key: Key('thread-post-${post.pid}'),
+                    post: post,
+                    threadId: threadId,
+                    imageReferer: resolvedImageReferer ?? '',
+                    onOpenPostLink: isSelectingBody
+                        ? _ignoreLink
+                        : linkCallback,
+                    onOpenPostImage: isSelectingBody ? null : imageOpenCallback,
+                    theme: const ForumHtmlRenderThemeFactory()
+                        .fromThreadPalette(
+                          palette: resolvedPalette,
+                          brightness: Theme.of(context).brightness,
+                        ),
+                    onImageFallback: imageFallback,
+                    onImageDiagnostics: renderContext?.onImageDiagnostics,
+                    bodyPresentation: renderContext?.bodyPresentationFor?.call(
+                      post,
+                    ),
+                    imageViewportCoordinator:
+                        renderContext?.imageViewportCoordinator,
+                    onImageLayoutShift: renderContext?.onImageLayoutShift,
+                    imageFallbackAspectRatioFor:
+                        renderContext?.imageFallbackAspectRatioFor == null
+                        ? null
+                        : (spec, request) =>
+                              renderContext!.imageFallbackAspectRatioFor!(
+                                post,
+                                spec,
+                                request,
+                              ),
+                    onBlockImageResolved:
+                        renderContext?.onBlockImageResolved == null
+                        ? null
+                        : (spec, request, size) =>
+                              renderContext!.onBlockImageResolved!(
+                                post,
+                                spec,
+                                request,
+                                size,
+                              ),
+                  ),
                 ),
-                onImageFallback: imageFallback,
-                onImageDiagnostics: renderContext?.onImageDiagnostics,
-                bodyPresentation: renderContext?.bodyPresentationFor?.call(
-                  post,
-                ),
-                imageViewportCoordinator:
-                    renderContext?.imageViewportCoordinator,
-                onImageLayoutShift: renderContext?.onImageLayoutShift,
-                imageFallbackAspectRatioFor:
-                    renderContext?.imageFallbackAspectRatioFor == null
-                    ? null
-                    : (spec, request) =>
-                          renderContext!.imageFallbackAspectRatioFor!(
-                            post,
-                            spec,
-                            request,
-                          ),
-                onBlockImageResolved:
-                    renderContext?.onBlockImageResolved == null
-                    ? null
-                    : (spec, request, size) =>
-                          renderContext!.onBlockImageResolved!(
-                            post,
-                            spec,
-                            request,
-                            size,
-                          ),
               ),
             ),
           ],
@@ -946,42 +1172,107 @@ class ThreadPostCard extends StatelessWidget {
           ],
           if (post.comments.isNotEmpty && interactionPolicy.showComments) ...[
             const SizedBox(height: 10),
-            ThreadPostCommentSection(
-              comments: post.comments,
-              imageReferer: resolvedImageReferer,
-              palette: resolvedPalette,
-              onOpenAuthorProfile: commentAuthorProfileCallback,
-              expanded: commentsExpanded,
-              onExpansionChanged: onCommentsExpansionChanged,
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPressStart: !hasPostActions || isSelectingComments
+                  ? null
+                  : (details) => openPostActionTrigger(
+                      ThreadPostActionTrigger(
+                        post: post,
+                        zone: ThreadPostSelectionZone.comments,
+                        globalPosition: details.globalPosition,
+                      ),
+                    ),
+              child: ForumInlineSelectionScope(
+                active: isSelectingComments,
+                selectionSession: isSelectingComments
+                    ? inlineSelectionTarget?.session
+                    : null,
+                initialSelectionPosition: isSelectingComments
+                    ? inlineSelectionTarget?.initialSelectionPosition
+                    : null,
+                clipboardTextWriter: isSelectingComments
+                    ? clipboardTextWriter
+                    : null,
+                isCurrent: isSelectionCurrent,
+                onExitRequested: onExitInlineSelection,
+                highlightBorderRadius: BorderRadius.circular(10),
+                child: ThreadPostCommentSection(
+                  comments: post.comments,
+                  imageReferer: resolvedImageReferer,
+                  palette: resolvedPalette,
+                  onOpenAuthorProfile: isSelectingComments
+                      ? null
+                      : commentAuthorProfileCallback,
+                  expanded: commentsExpanded,
+                  onExpansionChanged: onCommentsExpansionChanged,
+                ),
+              ),
             ),
           ],
           if (post.ratingSummary != null && interactionPolicy.showRating) ...[
             const SizedBox(height: 10),
-            ThreadPostRatingSection(
-              summary: post.ratingSummary!,
-              expanded: ratingsExpanded,
-              onExpansionChanged: onRatingsExpansionChanged,
-              viewState:
-                  ratingsViewState ??
-                  detailState?.ratingsByPostId[post.pid.trim()] ??
-                  const ThreadPostRatingsViewState.idle(),
-              palette: resolvedPalette,
-              onLoadAllRatings: onLoadAllRatings == null
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onLongPressStart: !hasPostActions || isSelectingRatings
                   ? null
-                  : () => onLoadAllRatings!(post),
-              onOpenAuthorProfile: ratingAuthorProfileCallback,
+                  : (details) => openPostActionTrigger(
+                      ThreadPostActionTrigger(
+                        post: post,
+                        zone: ThreadPostSelectionZone.ratings,
+                        globalPosition: details.globalPosition,
+                      ),
+                    ),
+              child: ForumInlineSelectionScope(
+                active: isSelectingRatings,
+                selectionSession: isSelectingRatings
+                    ? inlineSelectionTarget?.session
+                    : null,
+                initialSelectionPosition: isSelectingRatings
+                    ? inlineSelectionTarget?.initialSelectionPosition
+                    : null,
+                clipboardTextWriter: isSelectingRatings
+                    ? clipboardTextWriter
+                    : null,
+                isCurrent: isSelectionCurrent,
+                onExitRequested: onExitInlineSelection,
+                highlightBorderRadius: BorderRadius.circular(10),
+                child: ThreadPostRatingSection(
+                  summary: post.ratingSummary!,
+                  expanded: ratingsExpanded,
+                  onExpansionChanged: onRatingsExpansionChanged,
+                  viewState:
+                      ratingsViewState ??
+                      detailState?.ratingsByPostId[post.pid.trim()] ??
+                      const ThreadPostRatingsViewState.idle(),
+                  palette: resolvedPalette,
+                  onLoadAllRatings:
+                      isSelectingRatings || onLoadAllRatings == null
+                      ? null
+                      : () => onLoadAllRatings!(post),
+                  onOpenAuthorProfile: isSelectingRatings
+                      ? null
+                      : ratingAuthorProfileCallback,
+                ),
+              ),
             ),
           ],
         ],
       ),
     );
-    final openActions = postActionCallback;
-    if (openActions == null) {
+    if (!hasPostActions) {
       return card;
     }
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: () => openActions(post),
+      onLongPress: isSelectingAny
+          ? null
+          : () => openPostActionTrigger(
+              ThreadPostActionTrigger(
+                post: post,
+                zone: ThreadPostSelectionZone.body,
+              ),
+            ),
       child: card,
     );
   }

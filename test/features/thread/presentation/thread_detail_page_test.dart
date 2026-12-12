@@ -5384,7 +5384,7 @@ void main() {
 
       expect(find.byKey(const Key('thread-post-action-sheet')), findsOneWidget);
       expect(find.text('回复'), findsOneWidget);
-      expect(find.text('选择复制'), findsOneWidget);
+      expect(find.text('选择文本'), findsOneWidget);
       expect(find.text('全部复制'), findsOneWidget);
 
       await _tapPostActionSheetItem(
@@ -5413,34 +5413,34 @@ void main() {
 
       expect(
         find.byKey(const Key('thread-post-html-selection-copy-page')),
-        findsOneWidget,
-      );
-      expect(find.text('选择复制'), findsOneWidget);
-      expect(
-        find.byKey(const Key('thread-post-html-selection-copy-body-copy-1')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(
-            const Key('thread-post-html-selection-copy-body-copy-1'),
-          ),
-          matching: find.byType(SelectionArea),
-        ),
         findsNothing,
       );
-      final copyPageRichTexts = tester.widgetList<RichText>(
+      expect(
+        find.byKey(const Key('forum-inline-selection-appbar')),
+        findsOneWidget,
+      );
+      expect(
         find.descendant(
-          of: find.byKey(
-            const Key('thread-post-html-selection-copy-body-copy-1'),
-          ),
+          of: find.byKey(const Key('thread-post-body-copy-1')),
+          matching: find.byType(SelectionArea),
+        ),
+        findsOneWidget,
+      );
+      final inlineRichTexts = tester.widgetList<RichText>(
+        find.descendant(
+          of: find.byKey(const Key('thread-post-body-copy-1')),
           matching: find.byType(RichText),
         ),
       );
       expect(
-        copyPageRichTexts.any((text) => text.selectionRegistrar != null),
+        inlineRichTexts.any((text) => text.selectionRegistrar != null),
         isTrue,
       );
+      await tester.tap(
+        find.byKey(const Key('forum-inline-selection-done-button')),
+      );
+      await _pumpThreadUiTransition(tester);
+      expect(find.byType(SelectionArea), findsNothing);
     });
 
     testWidgets('opens a valid floor edit link in the existing WebView', (

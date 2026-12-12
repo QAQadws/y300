@@ -5400,7 +5400,7 @@ abstract class AppLocalizations {
   /// No description provided for @threadDetailSelectCopy.
   ///
   /// In zh, this message translates to:
-  /// **'选择复制'**
+  /// **'选择文本'**
   String get threadDetailSelectCopy;
 
   /// No description provided for @threadDetailCopyAll.
@@ -5966,6 +5966,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'打开链接'**
   String get selectionOpenForumLink;
+
+  /// No description provided for @inlineSelectionActiveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在选择文本'**
+  String get inlineSelectionActiveHint;
+
+  /// No description provided for @inlineSelectionDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成'**
+  String get inlineSelectionDone;
 
   /// No description provided for @threadDetailScrollTop.
   ///

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:y300/app/content_rendering/native_forum_html_render_theme_factory.dart';
 import 'package:y300/app/theme/app_theme_tokens.dart';
+import 'package:y300/core/clipboard/clipboard_providers.dart';
+import 'package:y300/core/clipboard/clipboard_text_writer.dart';
 import 'package:y300/core/media/device_memory_profile.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
@@ -36,12 +38,15 @@ import 'package:y300/features/thread/presentation/services/thread_post_viewport_
 import 'package:y300/features/thread/presentation/services/thread_image_preload_policy.dart';
 import 'package:y300/features/thread/presentation/services/thread_image_reader_return_coordinator.dart';
 import 'package:y300/features/thread/presentation/services/thread_body_reading_coordinator.dart';
+import 'package:y300/features/thread/presentation/models/thread_inline_selection_target.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_detail_entry_reveal.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_inline_body_selection_scope.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_poll_option_image.dart';
 import 'package:y300/features/thread/presentation/widgets/thread_post_render_context.dart';
 import 'package:y300/shared/widgets/forum_cached_avatar.dart';
 import 'package:y300/shared/widgets/forum_content_spacing.dart';
+import 'package:y300/shared/widgets/forum_inline_selection_scope.dart';
 import 'package:y300/shared/widgets/forum_metric_pill.dart';
 import 'package:y300/shared/widgets/forum_native_surface.dart';
 import 'package:y300/shared/widgets/forum_pull_to_refresh.dart';
@@ -90,6 +95,11 @@ class ThreadDetailContent extends ConsumerStatefulWidget {
     required this.onOpenPostLink,
     this.onOpenPostImages,
     required this.onOpenPostActions,
+    this.onOpenPostActionsWithTrigger,
+    this.inlineSelectionTarget,
+    this.onExitInlineSelection,
+    this.onOpenSelectedPostLink,
+    this.isSelectionCurrent,
     this.onOpenPollOptionActions,
     this.htmlImagePrecacheService,
     this.imageVisibilityObserver,
@@ -126,6 +136,12 @@ class ThreadDetailContent extends ConsumerStatefulWidget {
   final void Function(ThreadPost post, ThreadImageOpenRequest request)?
   onOpenPostImages;
   final ValueChanged<ThreadPost> onOpenPostActions;
+  final void Function(ThreadPostActionTrigger trigger)?
+  onOpenPostActionsWithTrigger;
+  final ThreadInlineSelectionTarget? inlineSelectionTarget;
+  final VoidCallback? onExitInlineSelection;
+  final ForumSelectionLinkOpener? onOpenSelectedPostLink;
+  final bool Function()? isSelectionCurrent;
   final ThreadPollOptionActionCallback? onOpenPollOptionActions;
   final ForumImagePrecacheService? htmlImagePrecacheService;
   final ForumHtmlImageVisibilityObserver? imageVisibilityObserver;
@@ -599,6 +615,10 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
         }
       });
       if (result == ThreadBodyPreparationHandoffResult.admitted &&
+          widget.inlineSelectionTarget?.pid == pid) {
+        widget.onExitInlineSelection?.call();
+      }
+      if (result == ThreadBodyPreparationHandoffResult.admitted &&
           _pendingChunkAnchor?.pid == pid) {
         _projectionAnchorCoordinator.restoreAfterFrame(_pendingChunkAnchor);
         _pendingChunkAnchor = null;
@@ -908,12 +928,25 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
     }
   }
 
+  void _openPostActionsTrigger(ThreadPostActionTrigger trigger) {
+    final handler = widget.onOpenPostActionsWithTrigger;
+    if (handler != null) {
+      handler(trigger);
+      return;
+    }
+    widget.onOpenPostActions(trigger.post);
+  }
+
   Widget _buildEntry(
     BuildContext context,
     ThreadDetailRenderEntry entry,
     ThreadDetailNativePalette palette, {
     bool stabilizeImageLayout = true,
   }) {
+    final selectionTarget = widget.inlineSelectionTarget;
+    final selectionWriter = selectionTarget == null
+        ? null
+        : ref.watch(clipboardTextWriterProvider);
     switch (entry.kind) {
       case ThreadDetailRenderEntryKind.postCard:
         return KeyedSubtree(
@@ -957,7 +990,12 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
                 ? _bodyHandoffs.selectPreparer
                 : null,
             enableSafeDisplayPlanning: _canChunkBodies,
-            onOpenPostActions: widget.onOpenPostActions,
+            onOpenPostActions: _openPostActionsTrigger,
+            inlineSelectionTarget: selectionTarget,
+            onExitInlineSelection: widget.onExitInlineSelection,
+            onOpenSelectedPostLink: widget.onOpenSelectedPostLink,
+            isSelectionCurrent: widget.isSelectionCurrent,
+            clipboardTextWriter: selectionWriter,
             onOpenPollOptionActions: widget.onOpenPollOptionActions,
             onOpenCommentAuthorProfile: widget.onOpenCommentAuthorProfile,
             onOpenRatingAuthorProfile: widget.onOpenRatingAuthorProfile,
@@ -974,6 +1012,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
           ),
         );
       case ThreadDetailRenderEntryKind.postHeader:
+        final manifest = _preparedBodies[entry.sourcePost!.pid];
         final header = _ThreadPostCardHeaderEntry(
           sourcePost: entry.sourcePost!,
           displayPost: entry.displayPost!,
@@ -983,11 +1022,12 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
           highlighted: entry.sourcePost!.pid == widget.highlightPostPid,
           palette: palette,
           imageReferer: widget.imageReferer,
+          defaultBodyChunkOrdinal: manifest == null ? null : 0,
           onOpenAuthorProfile: widget.onOpenAuthorProfile,
-          onOpenPostActions: widget.onOpenPostActions,
+          onOpenPostActions: _openPostActionsTrigger,
         );
         return KeyedSubtree(
-          key: _preparedBodies[entry.sourcePost!.pid] == null
+          key: manifest == null
               ? null
               : _projectionAnchorCoordinator.keyForPid(entry.sourcePost!.pid),
           child: _PostBuildObserver(
@@ -1044,12 +1084,17 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
             preparedBodyStore: _preparedBodies,
             layoutIdentity: _renderLayoutIdentity,
             chunkOrdinal: entry.chunkOrdinal,
-            onOpenPostActions: widget.onOpenPostActions,
+            onOpenPostActions: _openPostActionsTrigger,
+            inlineSelectionTarget: selectionTarget,
+            onExitInlineSelection: widget.onExitInlineSelection,
+            onOpenSelectedPostLink: widget.onOpenSelectedPostLink,
+            isSelectionCurrent: widget.isSelectionCurrent,
           ),
         );
       case ThreadDetailRenderEntryKind.postFooter:
+        final manifest = _preparedBodies[entry.sourcePost!.pid];
         return KeyedSubtree(
-          key: _preparedBodies[entry.sourcePost!.pid] != null
+          key: manifest != null
               ? null
               : _projectionAnchorCoordinator.keyForPid(entry.sourcePost!.pid),
           child: _ThreadPostCardFooterEntry(
@@ -1062,7 +1107,14 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
             state: widget.state,
             highlighted: entry.sourcePost!.pid == widget.highlightPostPid,
             imageReferer: widget.imageReferer,
-            onOpenPostActions: widget.onOpenPostActions,
+            defaultBodyChunkOrdinal: manifest == null || manifest.chunks.isEmpty
+                ? null
+                : manifest.chunks.length - 1,
+            onOpenPostActions: _openPostActionsTrigger,
+            inlineSelectionTarget: selectionTarget,
+            onExitInlineSelection: widget.onExitInlineSelection,
+            isSelectionCurrent: widget.isSelectionCurrent,
+            clipboardTextWriter: selectionWriter,
             onOpenPollOptionActions: widget.onOpenPollOptionActions,
             onOpenPostLink: widget.onOpenPostLink,
             onOpenCommentAuthorProfile: widget.onOpenCommentAuthorProfile,

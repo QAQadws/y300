@@ -3221,7 +3221,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get threadDetailBackHome => '返回首页';
 
   @override
-  String get threadDetailSelectCopy => '选择复制';
+  String get threadDetailSelectCopy => '选择文本';
 
   @override
   String get threadDetailCopyAll => '全部复制';
@@ -3554,6 +3554,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get selectionOpenForumLink => '打开链接';
+
+  @override
+  String get inlineSelectionActiveHint => '正在选择文本';
+
+  @override
+  String get inlineSelectionDone => '完成';
 
   @override
   String get threadDetailScrollTop => '滚动到顶部';
@@ -8983,7 +8989,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get threadDetailBackHome => '返回首頁';
 
   @override
-  String get threadDetailSelectCopy => '選擇複製';
+  String get threadDetailSelectCopy => '選取文字';
 
   @override
   String get threadDetailCopyAll => '全部複製';
@@ -9316,6 +9322,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get selectionOpenForumLink => '開啟連結';
+
+  @override
+  String get inlineSelectionActiveHint => '正在選取文字';
+
+  @override
+  String get inlineSelectionDone => '完成';
 
   @override
   String get threadDetailScrollTop => '滾動到頂部';

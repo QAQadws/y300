@@ -296,21 +296,28 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
       await tester.pumpAndSettle();
-      final selection = tester.widget<ThreadPostHtmlSelectionCopyPage>(
-        find.byType(ThreadPostHtmlSelectionCopyPage),
+      expect(find.byType(ThreadPostHtmlSelectionCopyPage), findsNothing);
+      expect(
+        find.byKey(const Key('forum-inline-selection-banner')),
+        findsOneWidget,
       );
-      expect(selection.sourcePost, same(post));
-      expect(selection.post.message, displayedHtml);
+      expect(find.byType(SelectionArea), findsOneWidget);
       final selectionRenderer = tester.widget<ForumHtmlWidgetPostRenderer>(
         find.descendant(
-          of: find.byType(ThreadPostHtmlSelectionCopyPage),
+          of: find.byType(SelectionArea),
           matching: find.byType(ForumHtmlWidgetPostRenderer),
         ),
       );
       expect(
-        selectionRenderer.preparedDocument!.sequence.entries,
-        hasLength(1),
+        selectionRenderer.preparedDocument!.preparedHtml,
+        allOf(contains('軟體正文'), contains('after image')),
       );
+      expect(selectionRenderer.preparedDocument!.sequence.entries, isEmpty);
+      await tester.tap(
+        find.byKey(const Key('forum-inline-selection-done-button')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
     },
   );
   testWidgets(
