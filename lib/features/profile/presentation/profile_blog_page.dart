@@ -548,12 +548,14 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
                                     state.data!.commentPagination.hasNext ==
                                         true
                                 ? () {
+                                    if (_selectionBlocksNavigationTap) return;
                                     _exitInlineSelection();
                                     controller.loadNextComments();
                                   }
                                 : null,
                             onPreviousComments: state.firstCommentPage > 1
                                 ? () {
+                                    if (_selectionBlocksNavigationTap) return;
                                     _exitInlineSelection();
                                     controller.selectCommentPage(
                                       state.firstCommentPage - 1,
@@ -562,6 +564,7 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
                                 : null,
                             onShowAllComments: state.query.commentId != null
                                 ? () {
+                                    if (_selectionBlocksNavigationTap) return;
                                     _exitInlineSelection();
                                     controller.selectCommentPage(1);
                                   }
@@ -574,6 +577,7 @@ class _ProfileBlogDetailPageState extends ConsumerState<ProfileBlogDetailPage> {
                                 state.failure != null &&
                                     state.commentPageRequest != null
                                 ? () {
+                                    if (_selectionBlocksNavigationTap) return;
                                     _exitInlineSelection();
                                     controller.retryCommentPage();
                                   }
@@ -1468,6 +1472,7 @@ class _BlogDetailCard extends ConsumerWidget {
       onComment: onComment,
       onArticleAction: onArticleAction,
       onSelectText: onSelectText,
+      onBeforeOpenActions: onExitInlineSelection,
       builder: (onOpenActions) => BlogSurface(
         key: const Key('blog-detail-card'),
         onLongPressStart: isSelecting || isSelectingTitle
@@ -1701,6 +1706,7 @@ class _CommentCard extends ConsumerWidget {
       displayHtml: display.html(comment.bodyHtml),
       onComment: (action, _) => onAction(action),
       onSelectText: onSelectText,
+      onBeforeOpenActions: onExitInlineSelection,
       builder: (onOpenActions) => BlogSurface(
         onLongPressStart: isSelecting
             ? null

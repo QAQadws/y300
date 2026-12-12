@@ -87,6 +87,14 @@ final class _ComicCommentSelectionCoordinator {
       }
     }
   }
+
+  void dismissActive() {
+    if (_activeToken == null) return;
+    _activeToken = null;
+    for (final listener in List<void Function(Object?)>.of(_listeners)) {
+      listener(null);
+    }
+  }
 }
 
 final _comicCommentSelectionCoordinators =
@@ -260,6 +268,8 @@ class _ComicCommentCardState extends ConsumerState<ComicCommentCard> {
     ThreadPostActions actions,
     ThreadPostActionTrigger trigger,
   ) async {
+    _exitInlineSelection();
+    _selectionCoordinator?.dismissActive();
     ThreadPostMutation? mutation;
     final source = widget.projection.sourceItem;
     await widget.interactionController?.perform(
@@ -367,13 +377,19 @@ class _ComicCommentCardState extends ConsumerState<ComicCommentCard> {
       palette: ThreadDetailNativePalette.resolve(Theme.of(context)),
       ratingsViewState: _presentation.displayRatings,
       ratingsExpanded: _presentation.ratingsExpanded,
-      onRatingsExpansionChanged: (value) => setState(() {
-        _presentation.ratingsExpanded = value;
-      }),
+      onRatingsExpansionChanged: (value) {
+        if (blocksNavigationTap()) return;
+        setState(() {
+          _presentation.ratingsExpanded = value;
+        });
+      },
       commentsExpanded: _presentation.commentsExpanded,
-      onCommentsExpansionChanged: (value) => setState(() {
-        _presentation.commentsExpanded = value;
-      }),
+      onCommentsExpansionChanged: (value) {
+        if (blocksNavigationTap()) return;
+        setState(() {
+          _presentation.commentsExpanded = value;
+        });
+      },
       onOpenAuthorProfile: actions == null
           ? null
           : (value) {

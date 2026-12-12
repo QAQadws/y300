@@ -847,8 +847,21 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
           granularity: TextGranularity.line,
         ),
       );
-      final lineText = getSelectedContent()?.plainText.trim() ?? '';
-      if (lineText.isNotEmpty) {
+      var lineRaw = getSelectedContent()?.plainText ?? '';
+      while (lineRaw.length > 1 && lineRaw.endsWith('\n')) {
+        dispatchSelectionEventToChild(
+          target,
+          const GranularlyExtendSelectionEvent(
+            forward: false,
+            isEnd: true,
+            granularity: TextGranularity.character,
+          ),
+        );
+        final trimmed = getSelectedContent()?.plainText ?? '';
+        if (trimmed.length >= lineRaw.length) break;
+        lineRaw = trimmed;
+      }
+      if (lineRaw.trim().isNotEmpty) {
         return SelectionResult.end;
       }
     }

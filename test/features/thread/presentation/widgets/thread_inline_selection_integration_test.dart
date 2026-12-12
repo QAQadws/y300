@@ -10,6 +10,7 @@ import 'package:y300/features/cache/domain/models/forum_image_load_spec.dart';
 import 'package:y300/features/cache/domain/models/image_cache_models.dart';
 import 'package:y300/features/cache/domain/services/forum_image_precache_service.dart';
 import 'package:y300/features/cache/domain/services/image_cache_service.dart';
+import 'package:y300/features/cache/presentation/widgets/cached_library_image.dart';
 import 'package:y300/features/content_rendering_shared/content_rendering.dart';
 import 'package:y300/features/history/data/providers/history_providers.dart';
 import 'package:y300/features/history/domain/models/history_models.dart';
@@ -18,6 +19,8 @@ import 'package:y300/features/thread/data/providers/thread_repository_providers.
 import 'package:y300/features/thread/presentation/models/thread_inline_selection_target.dart';
 import 'package:y300/features/thread/presentation/thread_detail_controller.dart';
 import 'package:y300/features/thread/presentation/thread_detail_page.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_detail_theme.dart';
+import 'package:y300/features/thread/presentation/widgets/thread_detail_widgets.dart';
 
 import '../../../../test_support/localized_test_app.dart';
 
@@ -701,6 +704,281 @@ void main() {
       expect(find.textContaining('visible comment row'), findsOneWidget);
     },
   );
+
+  _testForPlatform(
+    'entering and exiting comment inline selection keeps comment avatar mounted without restarting cache flow',
+    (tester) async {
+      final cacheService = _NoopImageCacheService();
+      final container = _container(
+        imageCacheService: cacheService,
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              avatarUrl: 'https://bbs.yamibo.com/uc_server/data/avatar/000/00/00/01_avatar_small.jpg',
+              message: '<p>post body words</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+              comments: const [
+                ThreadPostCommentEntry(
+                  author: 'carol',
+                  authorId: '3',
+                  avatarUrl: 'https://bbs.yamibo.com/uc_server/data/avatar/000/00/00/03_avatar_small.jpg',
+                  message: 'visible comment row',
+                  dateline: '2026-12-12 09:05',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final commentAvatarImageFinder = find.descendant(
+        of: find.byKey(const Key('thread-comment-author-avatar-3')),
+        matching: find.byType(CachedLibraryImage),
+      );
+      final authorAvatarImageFinder = find.descendant(
+        of: find.byKey(const Key('thread-author-avatar-p1')),
+        matching: find.byType(CachedLibraryImage),
+      );
+      final commentAvatarStateBefore = tester.state(commentAvatarImageFinder);
+      final authorAvatarStateBefore = tester.state(authorAvatarImageFinder);
+      final getCachedCountBefore = cacheService.getCachedCount;
+      expect(getCachedCountBefore, greaterThanOrEqualTo(2));
+
+      final commentsFinder = find.byKey(
+        const Key('thread-post-comment-section'),
+      );
+      final commentPoint = _charCenterIn(
+        tester,
+        commentsFinder,
+        'visible comment row',
+        5,
+      );
+      await tester.longPressAt(commentPoint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      expect(
+        identical(
+          tester.state(commentAvatarImageFinder),
+          commentAvatarStateBefore,
+        ),
+        isTrue,
+      );
+      expect(
+        identical(
+          tester.state(authorAvatarImageFinder),
+          authorAvatarStateBefore,
+        ),
+        isTrue,
+      );
+      expect(cacheService.getCachedCount, getCachedCountBefore);
+
+      await tester.tap(find.byKey(const Key('thread-post-comment-header')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(
+        identical(
+          tester.state(commentAvatarImageFinder),
+          commentAvatarStateBefore,
+        ),
+        isTrue,
+      );
+      expect(
+        identical(
+          tester.state(authorAvatarImageFinder),
+          authorAvatarStateBefore,
+        ),
+        isTrue,
+      );
+      expect(cacheService.getCachedCount, getCachedCountBefore);
+    },
+  );
+
+  _testForPlatform(
+    'uncontrolled ThreadPostCard comment and rating headers exit selection without collapsing',
+    (tester) async {
+      final container = _container(detail: _detail(posts: const []));
+      addTearDown(container.dispose);
+
+      ThreadInlineSelectionTarget? selectionTarget =
+          const ThreadInlineSelectionTarget(
+            pid: 'p1',
+            zone: ThreadPostSelectionZone.comments,
+            session: 'comments-session',
+          );
+      late StateSetter rebuildCard;
+
+      final post = ThreadPost(
+        pid: 'p1',
+        author: 'alice',
+        authorId: '1',
+        message: '<p>post body</p>',
+        number: 1,
+        isFirst: true,
+        dateline: '2026-12-12 09:00',
+        comments: const [
+          ThreadPostCommentEntry(
+            author: 'carol',
+            authorId: '3',
+            message: 'uncontrolled comment row',
+            dateline: '2026-12-12 09:05',
+          ),
+        ],
+        ratingSummary: const ThreadPostRatingSummary(
+          participantText: '1 人评分',
+          scoreText: '+2',
+          ratings: [
+            ThreadPostRating(
+              userId: '881',
+              userName: 'rater',
+              score: '+2',
+              reason: 'uncontrolled rating row',
+            ),
+          ],
+        ),
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: LocalizedTestApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuildCard = setState;
+                  return SingleChildScrollView(
+                    child: ThreadPostCard(
+                      post: post,
+                      imageReferer: null,
+                      palette: ThreadDetailNativePalette.resolve(
+                        Theme.of(context),
+                      ),
+                      inlineSelectionTarget: selectionTarget,
+                      onExitInlineSelection: () =>
+                          setState(() => selectionTarget = null),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SelectionArea), findsOneWidget);
+      await tester.tap(find.byKey(const Key('thread-post-comment-header')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.text('uncontrolled comment row'), findsOneWidget);
+
+      rebuildCard(() {
+        selectionTarget = const ThreadInlineSelectionTarget(
+          pid: 'p1',
+          zone: ThreadPostSelectionZone.ratings,
+          session: 'ratings-session',
+        );
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('thread-post-rating-header')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.text('uncontrolled rating row'), findsOneWidget);
+    },
+  );
+
+  _testForPlatform(
+    'tapping comment header while selecting post body exits selection without collapsing, and long-pressing another floor exits prior selection before opening actions',
+    (tester) async {
+      final container = _container(
+        detail: _detail(
+          posts: [
+            ThreadPost(
+              pid: 'p1',
+              author: 'alice',
+              authorId: '1',
+              message: '<p>first floor body text</p>',
+              number: 1,
+              isFirst: true,
+              dateline: '2026-12-12 09:00',
+              comments: const [
+                ThreadPostCommentEntry(
+                  author: 'carol',
+                  authorId: '3',
+                  message: 'comment stays expanded',
+                  dateline: '2026-12-12 09:05',
+                ),
+              ],
+            ),
+            ThreadPost(
+              pid: 'p2',
+              author: 'bob',
+              authorId: '2',
+              message: '<p>second floor body text</p>',
+              number: 2,
+              isFirst: false,
+              dateline: '2026-12-12 09:10',
+            ),
+          ],
+        ),
+      );
+      addTearDown(container.dispose);
+
+      await _pumpThreadPage(tester, container);
+      final p1Body = find.byKey(const Key('thread-post-html-first-body-p1'));
+      final p2Body = find.byKey(const Key('thread-post-html-first-body-p2'));
+
+      // Enter inline selection on floor 1 body.
+      await tester.longPressAt(
+        _charCenterIn(tester, p1Body, 'first floor body text', 3),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+
+      // Tapping comment section header outside the body scope exits selection
+      // without collapsing the comments panel.
+      await tester.tap(find.byKey(const Key('thread-post-comment-header')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.text('comment stays expanded'), findsOneWidget);
+
+      // Re-enter inline selection on floor 1 body, then long-press floor 2.
+      await tester.longPressAt(
+        _charCenterIn(tester, p1Body, 'first floor body text', 3),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('thread-post-select-copy-action')));
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+
+      await tester.longPressAt(
+        _charCenterIn(tester, p2Body, 'second floor body text', 3),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('thread-post-select-copy-action')),
+        findsOneWidget,
+      );
+      // Dismiss the sheet without selecting text: floor 1 selection was cleared.
+      Navigator.of(tester.element(find.byType(ThreadDetailPage))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+    },
+  );
 }
 
 void _testForPlatform(
@@ -725,6 +1003,7 @@ ThreadDetailData _detail({required List<ThreadPost> posts}) => ThreadDetailData(
 ProviderContainer _container({
   required ThreadDetailData detail,
   ClipboardTextWriter? writer,
+  ImageCacheService? imageCacheService,
 }) => ProviderContainer(
   overrides: [
     threadRepositoryProvider.overrideWithValue(_StaticThreadRepository(detail)),
@@ -734,7 +1013,9 @@ ProviderContainer _container({
     forumImagePrecacheServiceProvider.overrideWithValue(
       const _NoopPrecacheService(),
     ),
-    imageCacheServiceProvider.overrideWithValue(_NoopImageCacheService()),
+    imageCacheServiceProvider.overrideWithValue(
+      imageCacheService ?? _NoopImageCacheService(),
+    ),
     historyVisitRecorderProvider.overrideWithValue(
       const _NoopHistoryRecorder(),
     ),
@@ -857,12 +1138,17 @@ class _NoopHistoryRecorder implements HistoryVisitRecorder {
 }
 
 final class _NoopImageCacheService implements ImageCacheService {
+  int getCachedCount = 0;
+
   @override
   Future<CachedImageResult> ensureCached(ImageCacheRequest request) async =>
       CachedImageResult.failed;
 
   @override
-  Future<CachedImageResult?> getCached(String cacheKey) async => null;
+  Future<CachedImageResult?> getCached(String cacheKey) async {
+    getCachedCount++;
+    return null;
+  }
 
   @override
   Future<CachedImageResult> copyProtectedLocalFile(

@@ -98,6 +98,7 @@ class ThreadDetailContent extends ConsumerStatefulWidget {
     this.onOpenPostActionsWithTrigger,
     this.inlineSelectionTarget,
     this.onExitInlineSelection,
+    this.blocksSelectionExitTap,
     this.onOpenSelectedPostLink,
     this.isSelectionCurrent,
     this.onOpenPollOptionActions,
@@ -140,6 +141,7 @@ class ThreadDetailContent extends ConsumerStatefulWidget {
   onOpenPostActionsWithTrigger;
   final ThreadInlineSelectionTarget? inlineSelectionTarget;
   final VoidCallback? onExitInlineSelection;
+  final bool Function()? blocksSelectionExitTap;
   final ForumSelectionLinkOpener? onOpenSelectedPostLink;
   final bool Function()? isSelectionCurrent;
   final ThreadPollOptionActionCallback? onOpenPollOptionActions;
@@ -1018,6 +1020,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
             onOpenPostActions: _openPostActionsTrigger,
             inlineSelectionTarget: selectionTarget,
             onExitInlineSelection: widget.onExitInlineSelection,
+            blocksSelectionExitTap: widget.blocksSelectionExitTap,
             onOpenSelectedPostLink: widget.onOpenSelectedPostLink,
             isSelectionCurrent: widget.isSelectionCurrent,
             clipboardTextWriter: selectionWriter,
@@ -1142,6 +1145,7 @@ class _ThreadDetailContentState extends ConsumerState<ThreadDetailContent>
             onOpenPostActions: _openPostActionsTrigger,
             inlineSelectionTarget: selectionTarget,
             onExitInlineSelection: widget.onExitInlineSelection,
+            blocksSelectionExitTap: widget.blocksSelectionExitTap,
             isSelectionCurrent: widget.isSelectionCurrent,
             clipboardTextWriter: selectionWriter,
             onOpenPollOptionActions: widget.onOpenPollOptionActions,

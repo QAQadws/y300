@@ -27,6 +27,7 @@ class BlogContentActions extends ConsumerStatefulWidget {
     required this.displayHtml,
     required this.onComment,
     required this.onSelectText,
+    this.onBeforeOpenActions,
     required this.builder,
     this.comment,
     this.onArticleAction,
@@ -42,6 +43,7 @@ class BlogContentActions extends ConsumerStatefulWidget {
     bool selectTitle,
   )
   onSelectText;
+  final VoidCallback? onBeforeOpenActions;
   final Widget Function(
     void Function([Offset? globalPosition, bool selectTitle]) onOpenActions,
   )
@@ -183,6 +185,7 @@ class _BlogContentActionsState extends ConsumerState<BlogContentActions> {
     if (!mounted || _opening || ModalRoute.of(context)?.isCurrent == false) {
       return;
     }
+    widget.onBeforeOpenActions?.call();
     _opening = true;
     final owner = ref.read(blogMutationBusProvider);
     final identity = _identity;

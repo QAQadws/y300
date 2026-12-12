@@ -367,6 +367,7 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
     required this.onOpenPostActions,
     this.inlineSelectionTarget,
     this.onExitInlineSelection,
+    this.blocksSelectionExitTap,
     this.isSelectionCurrent,
     this.clipboardTextWriter,
     this.onOpenPollOptionActions,
@@ -393,6 +394,7 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
   final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
   final ThreadInlineSelectionTarget? inlineSelectionTarget;
   final VoidCallback? onExitInlineSelection;
+  final bool Function()? blocksSelectionExitTap;
   final bool Function()? isSelectionCurrent;
   final ClipboardTextWriter? clipboardTextWriter;
   final ThreadPollOptionActionCallback? onOpenPollOptionActions;
@@ -476,11 +478,14 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
                 imageOwnerId: state.tid,
                 imageReferer: imageReferer,
                 expanded: footerExpansion.value.poll,
-                onExpansionChanged: (expanded) => footerExpansion.value = (
-                  comments: footerExpansion.value.comments,
-                  ratings: footerExpansion.value.ratings,
-                  poll: expanded,
-                ),
+                onExpansionChanged: (expanded) {
+                  if (blocksSelectionExitTap?.call() == true) return;
+                  footerExpansion.value = (
+                    comments: footerExpansion.value.comments,
+                    ratings: footerExpansion.value.ratings,
+                    poll: expanded,
+                  );
+                },
                 poll: post.poll!,
                 onLongPressOption: onOpenPollOptionActions == null
                     ? null
@@ -544,11 +549,14 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
                     expanded: footerExpansion.value.comments,
                     onExpansionChanged: isSelectingComments
                         ? (_) => onExitInlineSelection?.call()
-                        : (expanded) => footerExpansion.value = (
-                            comments: expanded,
-                            ratings: footerExpansion.value.ratings,
-                            poll: footerExpansion.value.poll,
-                          ),
+                        : (expanded) {
+                            if (blocksSelectionExitTap?.call() == true) return;
+                            footerExpansion.value = (
+                              comments: expanded,
+                              ratings: footerExpansion.value.ratings,
+                              poll: footerExpansion.value.poll,
+                            );
+                          },
                     comments: visibleComments,
                     continuation: commentState,
                     nextPage: nextCommentPage,
@@ -612,11 +620,14 @@ class _ThreadPostCardFooterEntry extends StatelessWidget {
                     expanded: footerExpansion.value.ratings,
                     onExpansionChanged: isSelectingRatings
                         ? (_) => onExitInlineSelection?.call()
-                        : (expanded) => footerExpansion.value = (
-                            comments: footerExpansion.value.comments,
-                            ratings: expanded,
-                            poll: footerExpansion.value.poll,
-                          ),
+                        : (expanded) {
+                            if (blocksSelectionExitTap?.call() == true) return;
+                            footerExpansion.value = (
+                              comments: footerExpansion.value.comments,
+                              ratings: expanded,
+                              poll: footerExpansion.value.poll,
+                            );
+                          },
                     summary: post.ratingSummary!,
                     viewState:
                         displayRatingsByPostId[sourcePost.pid.trim()] ??
@@ -665,6 +676,7 @@ class _ThreadPostCardEntry extends StatefulWidget {
     required this.onOpenPostActions,
     this.inlineSelectionTarget,
     this.onExitInlineSelection,
+    this.blocksSelectionExitTap,
     this.onOpenSelectedPostLink,
     this.isSelectionCurrent,
     this.clipboardTextWriter,
@@ -722,6 +734,7 @@ class _ThreadPostCardEntry extends StatefulWidget {
   final ValueChanged<ThreadPostActionTrigger> onOpenPostActions;
   final ThreadInlineSelectionTarget? inlineSelectionTarget;
   final VoidCallback? onExitInlineSelection;
+  final bool Function()? blocksSelectionExitTap;
   final ForumSelectionLinkOpener? onOpenSelectedPostLink;
   final bool Function()? isSelectionCurrent;
   final ClipboardTextWriter? clipboardTextWriter;
@@ -838,6 +851,7 @@ class _ThreadPostCardEntryState extends State<_ThreadPostCardEntry>
           onOpenPostActions: widget.onOpenPostActions,
           inlineSelectionTarget: widget.inlineSelectionTarget,
           onExitInlineSelection: widget.onExitInlineSelection,
+          blocksSelectionExitTap: widget.blocksSelectionExitTap,
           isSelectionCurrent: widget.isSelectionCurrent,
           clipboardTextWriter: widget.clipboardTextWriter,
           onOpenPollOptionActions: widget.onOpenPollOptionActions,
@@ -1186,7 +1200,9 @@ class ThreadPostCard extends StatelessWidget {
                     onOpenPostLink: isSelectingBody
                         ? (_) => onExitInlineSelection?.call()
                         : linkCallback,
-                    onOpenPostImage: isSelectingBody
+                    onOpenPostImage: imageOpenCallback == null
+                        ? null
+                        : isSelectingBody
                         ? (_, _) => onExitInlineSelection?.call()
                         : imageOpenCallback,
                     theme: const ForumHtmlRenderThemeFactory()
@@ -1194,7 +1210,9 @@ class ThreadPostCard extends StatelessWidget {
                           palette: resolvedPalette,
                           brightness: Theme.of(context).brightness,
                         ),
-                    onImageFallback: isSelectingBody
+                    onImageFallback: imageFallback == null
+                        ? null
+                        : isSelectingBody
                         ? (_, _) => onExitInlineSelection?.call()
                         : imageFallback,
                     onImageDiagnostics: renderContext?.onImageDiagnostics,

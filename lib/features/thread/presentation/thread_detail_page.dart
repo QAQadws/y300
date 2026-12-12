@@ -600,6 +600,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                             onTargetVisible: _onTargetVisible,
                             imageReferer: _imageRefererFor(state),
                             onLoadPreviousPage: () {
+                              if (_selectionBlocksNavigationTap) return;
                               unawaited(
                                 _runPageActionAndScrollTop(
                                   args,
@@ -608,6 +609,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                               );
                             },
                             onLoadNextPage: () {
+                              if (_selectionBlocksNavigationTap) return;
                               unawaited(
                                 _runPageActionAndScrollTop(
                                   args,
@@ -616,6 +618,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                               );
                             },
                             onLoadPageNumber: (page) {
+                              if (_selectionBlocksNavigationTap) return;
                               unawaited(
                                 _runPageActionAndScrollTop(
                                   args,
@@ -657,6 +660,8 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
                             },
                             inlineSelectionTarget: activeSelection,
                             onExitInlineSelection: _exitInlineSelection,
+                            blocksSelectionExitTap: () =>
+                                _selectionBlocksNavigationTap,
                             onOpenSelectedPostLink:
                                 _selectionNavigation.openSelectedLink,
                             isSelectionCurrent: () =>
@@ -932,6 +937,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     ThreadDetailArgs args,
     ThreadDetailPageState state,
   ) async {
+    _exitInlineSelection();
     final fid = state.fid.trim();
     final tid = state.tid.trim();
     if (fid.isEmpty || tid.isEmpty) {
@@ -989,6 +995,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
   }
 
   void _openDisplaySettings() {
+    _exitInlineSelection();
     unawaited(
       showModalBottomSheet<void>(
         context: context,
@@ -1123,6 +1130,7 @@ class _ThreadDetailPageState extends ConsumerState<ThreadDetailPage>
     ThreadPostActionTrigger? trigger,
   }) async {
     if (_postActionActive) return;
+    _exitInlineSelection();
     _postActionActive = true;
     final resolvedTrigger =
         trigger ?? ThreadPostActionTrigger(post: sourcePost);

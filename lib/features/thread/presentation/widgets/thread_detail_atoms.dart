@@ -32,12 +32,13 @@ class ThreadAuthorAvatar extends StatelessWidget {
       imageReferer: imageReferer,
       fallbackPolicy: avatarFallbackPolicy,
     );
-    if (onTap == null) {
-      return avatar;
-    }
+    // Keep InkWell unconditionally mounted so toggling `onTap` never changes
+    // tree depth and remounts ForumCachedAvatar / CachedLibraryImage.
     return InkWell(
       customBorder: const CircleBorder(),
       onTap: onTap,
+      canRequestFocus: onTap != null,
+      excludeFromSemantics: onTap == null,
       child: avatar,
     );
   }
