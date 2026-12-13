@@ -9,3 +9,8 @@ analyzer:
 linter:
   rules:
     prefer_initializing_formals: false
+    unawaited_futures: true
+    cancel_subscriptions: true
+    close_sinks: true
+    no_adjacent_strings_in_list: true
+    throw_in_finally: true

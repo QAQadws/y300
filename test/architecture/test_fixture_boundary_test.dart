@@ -7,10 +7,8 @@ import '../test_support/utf8_test_fixture.dart';
 const _thisTest = 'test/architecture/test_fixture_boundary_test.dart';
 
 const _metadataOnlyTests = <String>{
-  'test/features/thread/domain/html_rendering/'
-      'forum_html_sample_document_test.dart',
-  'test/features/thread/presentation/html_rendering/'
-      'forum_html_renderer_prototype_page_test.dart',
+  'test/features/thread/domain/html_rendering/forum_html_sample_document_test.dart',
+  'test/features/thread/presentation/html_rendering/forum_html_renderer_prototype_page_test.dart',
 };
 
 void main() {

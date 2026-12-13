@@ -38,7 +38,7 @@ final class FlutterFontRuntimeLoader implements FontRuntimeLoader {
       await Future<void>.sync(() => _registerFont(bytes, family));
       return family;
     } catch (_) {
-      _registrations.remove(font.id);
+      final _ = _registrations.remove(font.id);
       throw const FontLibraryException(FontLibraryFailure.loadFailed);
     }
   }

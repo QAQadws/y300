@@ -119,7 +119,9 @@ void main() {
             .toList();
         final motions = [
           for (final part in parts)
-            List<Offset>.from((part as dynamic).paragraphDisplacements),
+            List<Offset>.from(
+              (part as dynamic).paragraphDisplacements as Iterable<Object?>,
+            ),
         ];
         expect(motions.every((m) => m.length == 3), isTrue);
         expect(

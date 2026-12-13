@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' hide Database;
@@ -86,8 +84,6 @@ class _FixedHistoryClock implements HistoryClock {
 
 class _RecordingHistoryRepository implements HistoryRepository {
   final List<HistoryEntry> recorded = <HistoryEntry>[];
-  final StreamController<HistoryChange> _changes =
-      StreamController<HistoryChange>.broadcast();
 
   @override
   Future<void> recordVisit(HistoryEntry candidate) async {
@@ -109,5 +105,5 @@ class _RecordingHistoryRepository implements HistoryRepository {
   Future<void> restore(HistoryEntry entry) async {}
 
   @override
-  Stream<HistoryChange> watchChanges() => _changes.stream;
+  Stream<HistoryChange> watchChanges() => const Stream<HistoryChange>.empty();
 }

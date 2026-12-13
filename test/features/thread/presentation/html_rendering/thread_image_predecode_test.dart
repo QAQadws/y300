@@ -359,12 +359,13 @@ void main() {
                     child: SingleChildScrollView(
                       controller: controller,
                       child: ForumHtmlWidgetPostRenderer(
-                        html: [
-                          for (var i = 0; i < paths.length; i++)
-                            '<div><img src="https://example.invalid/$i.$extension" '
-                                'width="${displayWidth.toInt()}" '
-                                'height="${(i == 0 ? firstImageHeight : imageHeight).toInt()}"></div>',
-                        ].join(),
+                        html: List<String>.generate(
+                          paths.length,
+                          (i) =>
+                              '<div><img src="https://example.invalid/$i.$extension" '
+                              'width="${displayWidth.toInt()}" '
+                              'height="${(i == 0 ? firstImageHeight : imageHeight).toInt()}"></div>',
+                        ).join(),
                         sourceId: 'real-predecode',
                         theme: forumHtmlTestTheme,
                         buildAsync: false,

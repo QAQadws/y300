@@ -97,7 +97,7 @@ final class FontLibraryService {
       try {
         return await _resolve(id, retirement);
       } finally {
-        _resolutions.remove(key);
+        final _ = _resolutions.remove(key);
       }
     });
   }

@@ -1595,7 +1595,7 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() predicate) async {
     );
     if (predicate()) return;
     final exception = tester.takeException();
-    if (exception != null) throw exception;
+    if (exception != null) throw exception as Object;
   }
   fail('Requested real body never became ready');
 }

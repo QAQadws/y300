@@ -19,6 +19,5 @@ const magicalGirlPreviousChapterAnchors = <(String, String)>[
 final magicalGirlPreviousChaptersHtml = <String>[
   '目录<br>',
   for (final chapter in magicalGirlPreviousChapterAnchors)
-    '<font><font><a href="https://bbs.yamibo.com/thread-${chapter.$1}-1-1.html">'
-        '${chapter.$2}</a></font></font>',
+    '<font><font><a href="https://bbs.yamibo.com/thread-${chapter.$1}-1-1.html">${chapter.$2}</a></font></font>',
 ].join('&nbsp;&nbsp;');

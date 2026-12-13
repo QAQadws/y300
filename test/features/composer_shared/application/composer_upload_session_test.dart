@@ -262,7 +262,7 @@ void main() {
       expect(coordinator.cancelledSubscriptions, 1);
       expect(coordinator.cancelCalls, 1);
       expect(session.consumeBatch(), isNull);
-      await coordinator.events.close();
+      await coordinator.close();
     },
   );
 }
@@ -342,6 +342,8 @@ final class _EarlyEventCoordinator implements ComposerImageUploadCoordinator {
   void cancel() {
     cancelCalls += 1;
   }
+
+  Future<void> close() => events.close();
 
   @override
   Stream<ComposerImageUploadEvent> uploadInOrder({

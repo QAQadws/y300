@@ -61,7 +61,9 @@ final class DiscuzCurrentAccountSummaryRepository
     });
     _snapshotWrites[uid] = write;
     await write;
-    if (identical(_snapshotWrites[uid], write)) _snapshotWrites.remove(uid);
+    if (identical(_snapshotWrites[uid], write)) {
+      final _ = _snapshotWrites.remove(uid);
+    }
   }
 
   ForumSnapshotDescriptor _descriptor(String uid) => ForumSnapshotDescriptor(

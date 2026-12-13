@@ -2621,7 +2621,7 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
     if (request.continuousImages.isEmpty) {
       final entry = request.initialEntry;
       if (entry != null) {
-        _copyNovelImageUrl(entry.url);
+        await _copyNovelImageUrl(entry.url);
       }
       return;
     }

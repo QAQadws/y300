@@ -211,11 +211,12 @@ String _nestedTablesHtml(String source) {
         table([
           [
             for (var column = 0; column < 3; column++)
-              [
-                for (var row = 0; row < 8; row++)
-                  '<font size="1">Department $column-$row</font><br>'
-                      '<font>Example contributor</font><br><br>',
-              ].join(),
+              List<String>.generate(
+                8,
+                (row) =>
+                    '<font size="1">Department $column-$row</font><br>'
+                    '<font>Example contributor</font><br><br>',
+              ).join(),
           ],
         ]),
       ),

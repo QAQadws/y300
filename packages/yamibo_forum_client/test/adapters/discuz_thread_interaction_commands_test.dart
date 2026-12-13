@@ -45,11 +45,10 @@ void main() {
     test(
       'accepts only stable JSON success code and returns safe receipt',
       () async {
-        final network = _QueueNetwork(<Object?>[
-          _ratingForm,
-          '{"Message":{"messageval":"thread_rate_succeed",'
-              '"messagestr":"server text must stay private"}}',
-        ]);
+        const responseBody =
+            '{"Message":{"messageval":"thread_rate_succeed",'
+            '"messagestr":"server text must stay private"}}';
+        final network = _QueueNetwork(<Object?>[_ratingForm, responseBody]);
         final adapter = ForumClientAdapterFactory(
           config: config,
           network: network,
@@ -130,11 +129,10 @@ void main() {
     test(
       'prepares and submits plain text through explicit AJAX proof',
       () async {
-        final network = _QueueNetwork(<Object?>[
-          _commentForm,
-          "<root><![CDATA[<script>succeedhandle_comment('', '', "
-              "{'tid':'10001','pid':'20001'});</script>]]></root>",
-        ]);
+        const responseBody =
+            "<root><![CDATA[<script>succeedhandle_comment('', '', "
+            "{'tid':'10001','pid':'20001'});</script>]]></root>";
+        final network = _QueueNetwork(<Object?>[_commentForm, responseBody]);
         final adapter = ForumClientAdapterFactory(
           config: config,
           network: network,
@@ -162,11 +160,10 @@ void main() {
     );
 
     test('identity mismatch after submit remains outcome unknown', () async {
-      final network = _QueueNetwork(<Object?>[
-        _commentForm,
-        "<root><![CDATA[<script>succeedhandle_comment('', '', "
-            "{'tid':'10001','pid':'99999'});</script>]]></root>",
-      ]);
+      const responseBody =
+          "<root><![CDATA[<script>succeedhandle_comment('', '', "
+          "{'tid':'10001','pid':'99999'});</script>]]></root>";
+      final network = _QueueNetwork(<Object?>[_commentForm, responseBody]);
       final adapter = ForumClientAdapterFactory(
         config: config,
         network: network,
@@ -195,11 +192,10 @@ void main() {
     test(
       'explicit error callback is rejected without exposing payload',
       () async {
-        final network = _QueueNetwork(<Object?>[
-          _commentForm,
-          "<root><![CDATA[<script>errorhandle_comment('private server text', "
-              "{});</script>]]></root>",
-        ]);
+        const responseBody =
+            "<root><![CDATA[<script>errorhandle_comment('private server text', "
+            "{});</script>]]></root>";
+        final network = _QueueNetwork(<Object?>[_commentForm, responseBody]);
         final adapter = ForumClientAdapterFactory(
           config: config,
           network: network,

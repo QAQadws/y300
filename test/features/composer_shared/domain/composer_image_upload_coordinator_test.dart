@@ -159,6 +159,7 @@ void main() {
             ],
           )
           .listen(events.add);
+      addTearDown(() => subscription.cancel());
 
       await Future<void>.delayed(Duration.zero);
       coordinator.cancel();

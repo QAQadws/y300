@@ -136,7 +136,11 @@ class SerialComposerImageUploadCoordinator
         fid: fid,
         attachments: attachments,
         runId: runId,
-      ),
+      ).whenComplete(() async {
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      }),
     );
     return controller.stream;
   }

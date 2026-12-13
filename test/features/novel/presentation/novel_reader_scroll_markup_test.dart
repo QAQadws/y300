@@ -62,10 +62,8 @@ void main() {
     'marker spelling guard and nested or single markers remain unchanged',
     () {
       final inputs = [
-        '<Y300-NOVEL-TEXT-CHUNK>first</Y300-NOVEL-TEXT-CHUNK>'
-            '<Y300-NOVEL-TEXT-CHUNK>second</Y300-NOVEL-TEXT-CHUNK>',
-        '<div><y300-novel-text-chunk>first</y300-novel-text-chunk>'
-            '<y300-novel-text-chunk>second</y300-novel-text-chunk></div>',
+        '<Y300-NOVEL-TEXT-CHUNK>first</Y300-NOVEL-TEXT-CHUNK><Y300-NOVEL-TEXT-CHUNK>second</Y300-NOVEL-TEXT-CHUNK>',
+        '<div><y300-novel-text-chunk>first</y300-novel-text-chunk><y300-novel-text-chunk>second</y300-novel-text-chunk></div>',
         '${'正文' * 6500}<y300-novel-text-chunk>only</y300-novel-text-chunk>',
         '<!-- <y300-novel-text-chunk> -->${'正文' * 6500}',
       ];
@@ -79,23 +77,19 @@ void main() {
   );
 
   for (final separator in ['<BR>', '<bR/>', '</Br>']) {
-    test(
-      'case variants and end BR tags still acquire boundaries: $separator',
-      () {
-        final lines = [
-          for (var index = 0; index < 7; index++) '文$index${'字' * 1900}',
-        ];
-        final input = lines.join(separator);
-        final projection = NovelReaderScrollMarkup.project(input);
-        final expected = [
-          for (final line in lines)
-            '<y300-novel-text-chunk style="display:block;margin:0">'
-                '$line</y300-novel-text-chunk>',
-        ];
-        expect(projection.html, expected.join());
-        expect(projection.fragments, expected);
-      },
-    );
+    test('case variants and end BR tags still acquire boundaries: $separator', () {
+      final lines = [
+        for (var index = 0; index < 7; index++) '文$index${'字' * 1900}',
+      ];
+      final input = lines.join(separator);
+      final projection = NovelReaderScrollMarkup.project(input);
+      final expected = [
+        for (final line in lines)
+          '<y300-novel-text-chunk style="display:block;margin:0">$line</y300-novel-text-chunk>',
+      ];
+      expect(projection.html, expected.join());
+      expect(projection.fragments, expected);
+    });
   }
 
   test('small and styled documents remain unchanged', () {

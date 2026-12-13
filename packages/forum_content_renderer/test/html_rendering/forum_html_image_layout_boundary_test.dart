@@ -191,16 +191,17 @@ Future<void> _settle(WidgetTester tester) async {
   expect(tester.takeException(), isNull);
 }
 
-String _nestedImages({bool mixedText = false}) => [
-  for (var index = 0; index < 6; index++)
-    '<table><tr><td>Section $index</td><td>'
-        '<table><tr><td>'
-        '${mixedText ? 'Text before the image. ' : ''}'
-        '<img src="https://example.invalid/layout/$index.png" width="240">'
-        '${mixedText ? ' Text after the image.' : ''}'
-        '</td></tr></table>'
-        '</td></tr></table><p>Additional sample details.</p>',
-].join();
+String _nestedImages({bool mixedText = false}) => List<String>.generate(
+  6,
+  (index) =>
+      '<table><tr><td>Section $index</td><td>'
+      '<table><tr><td>'
+      '${mixedText ? 'Text before the image. ' : ''}'
+      '<img src="https://example.invalid/layout/$index.png" width="240">'
+      '${mixedText ? ' Text after the image.' : ''}'
+      '</td></tr></table>'
+      '</td></tr></table><p>Additional sample details.</p>',
+).join();
 
 Widget _page({
   required ForumHtmlPreparedRenderDocument document,

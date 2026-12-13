@@ -138,7 +138,9 @@ final class ThreadDetailHtmlRepository
     try {
       await task;
     } finally {
-      if (identical(_cacheCommits[tid], task)) _cacheCommits.remove(tid);
+      if (identical(_cacheCommits[tid], task)) {
+        final _ = _cacheCommits.remove(tid);
+      }
     }
   }
 

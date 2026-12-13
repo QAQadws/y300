@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import '../../../test_support/localized_test_app.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/features/novel/data/models/novel_models.dart';
 import 'package:y300/features/novel/domain/models/novel_reader_marks.dart';
@@ -722,16 +724,15 @@ Widget _buildSurface({
         onChapterEntryApplied: onChapterEntryApplied,
         onTurnToAdjacentChapter: onTurnToAdjacentChapter,
         onPositionChanged: onPositionChanged,
-        coordinatorBuilder:
-            ({
-              required BuildContext context,
-              required ForumHtmlThemeContext theme,
-              required ForumHtmlReaderPreferences preferences,
-              required String sourceId,
-              required String? threadId,
-              required String? imageCacheOwnerId,
-              required String? imageReferer,
-            }) => coordinator,
+        coordinatorBuilder: ({
+          required BuildContext context,
+          required ForumHtmlThemeContext theme,
+          required ForumHtmlReaderPreferences preferences,
+          required String sourceId,
+          required String? threadId,
+          required String? imageCacheOwnerId,
+          required String? imageReferer,
+        }) => coordinator,
       ),
     ),
   );
@@ -840,6 +841,7 @@ final class _GrowingPlanPaginationCoordinator
           ),
         );
       },
+      onCancel: () => controller.close(),
     );
     _controller = controller;
     return controller.stream;

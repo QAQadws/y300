@@ -214,7 +214,7 @@ class DefaultDownloadStorageService
     if (chapters is! List) {
       return null;
     }
-    for (final chapter in chapters.whereType<Map>()) {
+    for (final chapter in chapters.whereType<Map<Object?, Object?>>()) {
       if (chapter['episodeId'] != episodeId) {
         continue;
       }

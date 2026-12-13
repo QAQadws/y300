@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import '../../../test_support/localized_test_app.dart';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/features/novel/data/models/novel_models.dart';
 import 'package:y300/features/novel/presentation/models/novel_reader_pagination_key.dart';
@@ -40,14 +42,13 @@ void main() {
         '<div class="showcollapse_box">'
         '<div class="showcollapse_title">第一组</div>'
         '<div class="showcollapse_content">第一章</div></div></div></div>';
+    const collapseFooter =
+        '<br>\r\n<br>\r\n<br>\r\n'
+        '<style>.showcollapse_content{display:none}</style>'
+        '<br>\r\n<br>\r\n';
     for (final width in <int>[240, 360]) {
       final plans = <NovelReaderPaginationPlan>[];
-      for (final footer in <String>[
-        '',
-        '<br>\r\n<br>\r\n<br>\r\n'
-            '<style>.showcollapse_content{display:none}</style>'
-            '<br>\r\n<br>\r\n',
-      ]) {
+      for (final footer in <String>['', collapseFooter]) {
         final chapter = await _prepare(
           rawHtml: '$content$footer',
           preferences: preferences,
@@ -210,9 +211,8 @@ void main() {
                 textTheme: const TextTheme(bodyMedium: TextStyle(fontSize: 11)),
               ),
               child: MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.linear(testCase.scale)),
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(testCase.scale)),
                 child: Directionality(
                   textDirection: TextDirection.rtl,
                   child: DefaultTextStyle(
@@ -385,9 +385,8 @@ void main() {
                 : Brightness.light,
           ),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(testCase.textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(testCase.textScale)),
             child: child!,
           ),
           home: Builder(
@@ -462,9 +461,8 @@ void main() {
                 : Brightness.light,
           ),
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(testCase.textScale)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(testCase.textScale)),
             child: child!,
           ),
           home: Scaffold(

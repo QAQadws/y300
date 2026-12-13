@@ -331,7 +331,7 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
   ) async {
     switch (action) {
       case _createThreadAction:
-        _openComposer(context, state);
+        await _openComposer(context, state);
         return;
       case _refreshPageAction:
         await controller.refresh(forceNetwork: true);

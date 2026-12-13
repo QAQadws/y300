@@ -20,7 +20,7 @@ void main() {
       expect(document.toPlainText(), '$_attach\n');
       fixture.frames.removeAt(0)();
       expect(fixture.controller.document, same(document));
-      expect(document.toDelta().first.data, isA<Map>());
+      expect(document.toDelta().first.data, isA<Map<Object?, Object?>>());
       expect(fixture.controller.selection.baseOffset, 1);
       expect(fixture.sync.bbCode, _attach);
       expect(fixture.changes, isEmpty);
@@ -42,7 +42,10 @@ void main() {
       expect(fixture.frames, hasLength(1));
       fixture.runFrames();
       await _flushMicrotasks();
-      expect(fixture.controller.document.toDelta().first.data, isA<Map>());
+      expect(
+        fixture.controller.document.toDelta().first.data,
+        isA<Map<Object?, Object?>>(),
+      );
       expect(fixture.controller.selection.baseOffset, 1);
       expect(fixture.changes, isEmpty);
     },
@@ -157,7 +160,7 @@ void main() {
       fixture.frames.removeAt(0)();
       expect(first.toPlainText(), '$_attach\n');
       fixture.frames.removeAt(0)();
-      expect(first.toDelta().first.data, isA<Map>());
+      expect(first.toDelta().first.data, isA<Map<Object?, Object?>>());
       expect(fixture.controller.selection.baseOffset, 1);
     },
   );
@@ -197,7 +200,10 @@ void main() {
       expect(fixture.controller.document.toPlainText(), '[attach]7[/attach]\n');
       expect(fixture.frames, hasLength(1));
       fixture.runFrames();
-      expect(fixture.controller.document.toDelta().first.data, isA<Map>());
+      expect(
+        fixture.controller.document.toDelta().first.data,
+        isA<Map<Object?, Object?>>(),
+      );
       expect(fixture.sync.bbCode, '[attach]7[/attach]');
     },
   );

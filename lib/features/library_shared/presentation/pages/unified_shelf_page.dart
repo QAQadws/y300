@@ -175,7 +175,7 @@ class _UnifiedShelfPageState extends State<UnifiedShelfPage> {
           return;
         }
         if (selecting) {
-          _exitSelection();
+          await _exitSelection();
           return;
         }
         if (state.isSearchMode) {

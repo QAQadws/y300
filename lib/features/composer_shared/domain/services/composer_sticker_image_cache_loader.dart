@@ -49,11 +49,13 @@ class ComposerStickerImageCacheLoader {
 
     final future = _enqueueNetworkLoad(request);
     _inFlight[cacheKey] = future;
-    future.whenComplete(() {
-      if (identical(_inFlight[cacheKey], future)) {
-        _inFlight.remove(cacheKey);
-      }
-    });
+    unawaited(
+      future.whenComplete(() {
+        if (identical(_inFlight[cacheKey], future)) {
+          final _ = _inFlight.remove(cacheKey);
+        }
+      }),
+    );
     return future;
   }
 

@@ -35,8 +35,7 @@ void main() {
     );
     for (final html in [
       '字&amp;🙂<br><br> &lt; <br><!-- 注 -->末行<br>',
-      '<p style="color:#ddd">https://example.org/a?q=1&amp;b=2</p>'
-          '<p>繁體 <em>🙂</em></p>\n<p>段落 &nbsp; 三</p>',
+      '<p style="color:#ddd">https://example.org/a?q=1&amp;b=2</p><p>繁體 <em>🙂</em></p>\n<p>段落 &nbsp; 三</p>',
       '<p title="A&#13;B">前&#13;&#10;后</p><p>二</p><p>三</p>',
       '前&#13;后<br>二<br>三',
       '<div>首&amp;行<br><!--空行--><br>二<br>三<br></div>',

@@ -30,6 +30,9 @@ final class BackgroundDownloaderBinaryDownloader
   static const String _stagingDirectory = 'updates/staging';
   static final Set<BackgroundDownloaderBinaryDownloader> _instances =
       <BackgroundDownloaderBinaryDownloader>{};
+  // background_downloader exposes a single-subscription stream that cannot be
+  // re-listened after cancellation; keep one process-lifetime subscription.
+  // ignore: cancel_subscriptions
   static StreamSubscription<TaskUpdate>? _sharedUpdatesSubscription;
   static Future<void>? _sharedInitialization;
 

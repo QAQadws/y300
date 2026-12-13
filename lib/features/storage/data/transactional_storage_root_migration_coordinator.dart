@@ -800,9 +800,8 @@ final class TransactionalStorageRootMigrationCoordinator
         );
       }
     } else {
-      final targetFavorites = DownloadStorageLayout.resolve(
-        targetRoot,
-      ).favoritesJsonPath;
+      final targetFavorites = DownloadStorageLayout.resolve(targetRoot)
+          .favoritesJsonPath;
       if (await _readJsonMap(targetFavorites) == null) {
         throw const _StorageRootMigrationAbort(
           StorageRootMigrationFailureCode.verificationFailed,
@@ -830,7 +829,7 @@ final class TransactionalStorageRootMigrationCoordinator
         continue;
       }
       final metaDirectory = p.posix.dirname(entry.relativePath);
-      for (final chapter in chapters.whereType<Map>()) {
+      for (final chapter in chapters.whereType<Map<Object?, Object?>>()) {
         final cbzValue = chapter['cbzFile'];
         if (cbzValue is! String || cbzValue.trim().isEmpty) {
           continue;

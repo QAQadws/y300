@@ -11,8 +11,7 @@ void main() {
     const base = TextStyle(fontFamily: 'ReaderFont', fontSize: 20);
     for (final html in [
       '<font face="Tahoma" style="font-weight:700; font-style:italic">text</font>',
-      '<span style="font-family:MissingAuthorFont; font-weight:700; '
-          'font-style:italic">text</span>',
+      '<span style="font-family:MissingAuthorFont; font-weight:700; font-style:italic">text</span>',
     ]) {
       final result = resolver.resolve(
         element: html_parser.parseFragment(html).children.single,

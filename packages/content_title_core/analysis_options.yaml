@@ -10,3 +10,8 @@ linter:
   rules:
     # Preserve public named arguments backed by private fields, as in the App.
     prefer_initializing_formals: false
+    unawaited_futures: true
+    cancel_subscriptions: true
+    close_sinks: true
+    no_adjacent_strings_in_list: true
+    throw_in_finally: true

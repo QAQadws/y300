@@ -1057,11 +1057,12 @@ Widget _host(
                   enableCaching: enableCaching,
                   preparedDocument: prepareRenderTestDocument(
                     html ??
-                        [
-                          for (var image = 0; image < imageCount; image++)
-                            '<div><img src="https://example.invalid/$imagePrefix-$image.jpg" '
-                                '${viewport == null || !htmlDimensions ? '' : 'width="200" height="200"'}></div>',
-                        ].join(),
+                        List<String>.generate(
+                          imageCount,
+                          (image) =>
+                              '<div><img src="https://example.invalid/$imagePrefix-$image.jpg" '
+                              '${viewport == null || !htmlDimensions ? '' : 'width="200" height="200"'}></div>',
+                        ).join(),
                     sourceId: 'host-lifecycle',
                   ),
                   imageHost: host,

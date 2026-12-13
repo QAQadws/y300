@@ -361,7 +361,10 @@ class DailySignInController extends Notifier<DailySignInViewState> {
       snapshot: null,
       readFailure:
           result.failureOrNull ??
-          const DataReadFailure(
+          const DataReadFailure<
+            ForumDailySignInSnapshot,
+            ForumDailySignInReadCapabilities
+          >(
             kind: DataReadFailureKind.parse,
             diagnosticMessage: 'daily_sign_in_provenance_unverified',
           ),

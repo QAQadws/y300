@@ -2341,6 +2341,8 @@ final class _BudgetPaginationAttempt {
   final NovelReaderPreparedChapter chapter;
   final NovelReaderPaginationKey key;
   final controller = StreamController<NovelReaderPaginationProgress>();
+
+  Future<void> close() => controller.close();
 }
 
 final class _BudgetPaginationCoordinator
@@ -2440,7 +2442,7 @@ final class _BudgetPaginationCoordinator
 
   Future<void> close() async {
     for (final attempt in attempts) {
-      await attempt.controller.close();
+      await attempt.close();
     }
   }
 
@@ -2493,6 +2495,7 @@ final class _ControlledRestorePaginationCoordinator
       onListen: () {
         controller.add(_progress(pageCount: 1));
       },
+      onCancel: () => controller.close(),
     );
     _controller = controller;
     return controller.stream;
