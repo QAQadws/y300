@@ -103,12 +103,6 @@ abstract class AppLocalizations {
   /// **'互动信息加载失败，点击评分或回复重试'**
   String get comicInteractionLoadFailed;
 
-  /// No description provided for @comicInteractionUnavailable.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前帖子暂不支持评分和回复'**
-  String get comicInteractionUnavailable;
-
   /// No description provided for @comicRatingUnavailable.
   ///
   /// In zh, this message translates to:
@@ -211,12 +205,6 @@ abstract class AppLocalizations {
   /// **'正在发送…'**
   String get messageSending;
 
-  /// No description provided for @messageSent.
-  ///
-  /// In zh, this message translates to:
-  /// **'消息已发送'**
-  String get messageSent;
-
   /// No description provided for @messageRecipient.
   ///
   /// In zh, this message translates to:
@@ -240,12 +228,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'添加收件人'**
   String get messageRecipientAdd;
-
-  /// No description provided for @messageRecipientChooseFriends.
-  ///
-  /// In zh, this message translates to:
-  /// **'从好友中选择'**
-  String get messageRecipientChooseFriends;
 
   /// No description provided for @messageRecipients.
   ///
@@ -709,24 +691,6 @@ abstract class AppLocalizations {
   /// **'未知错误'**
   String get commonUnknownError;
 
-  /// 站点反爬虫要求使用前台 WebView 验证时的页面标题
-  ///
-  /// In zh, this message translates to:
-  /// **'安全验证'**
-  String get networkSecurityVerificationTitle;
-
-  /// 安全验证 WebView 初始化前的等待提示
-  ///
-  /// In zh, this message translates to:
-  /// **'正在完成站点安全验证…'**
-  String get networkSecurityVerificationPreparing;
-
-  /// 安全验证超时或 Cookie 同步失败时的提示
-  ///
-  /// In zh, this message translates to:
-  /// **'安全验证未完成，请重试'**
-  String get networkSecurityVerificationFailed;
-
   /// No description provided for @forumHomeTitle.
   ///
   /// In zh, this message translates to:
@@ -744,12 +708,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'搜索论坛'**
   String get forumHomeSearch;
-
-  /// No description provided for @forumHomeRefresh.
-  ///
-  /// In zh, this message translates to:
-  /// **'刷新论坛首页'**
-  String get forumHomeRefresh;
 
   /// No description provided for @forumHomeEmpty.
   ///
@@ -877,47 +835,11 @@ abstract class AppLocalizations {
   /// **'帖子列表加载失败：{error}'**
   String forumDisplayLoadFailed(String error);
 
-  /// No description provided for @forumDisplayCopiedLink.
-  ///
-  /// In zh, this message translates to:
-  /// **'已复制帖子链接'**
-  String get forumDisplayCopiedLink;
-
-  /// No description provided for @forumWebViewLoading.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在加载论坛页面'**
-  String get forumWebViewLoading;
-
-  /// 受管论坛 WebView 加载失败；error 是安全摘要
-  ///
-  /// In zh, this message translates to:
-  /// **'论坛页面加载失败：{error}'**
-  String forumWebViewLoadFailed(String error);
-
-  /// No description provided for @forumWebViewRetry.
-  ///
-  /// In zh, this message translates to:
-  /// **'重试加载'**
-  String get forumWebViewRetry;
-
-  /// No description provided for @forumWebViewOpenExternal.
-  ///
-  /// In zh, this message translates to:
-  /// **'在外部打开'**
-  String get forumWebViewOpenExternal;
-
   /// No description provided for @forumWebViewOpenExternalFailed.
   ///
   /// In zh, this message translates to:
   /// **'打开外部链接失败'**
   String get forumWebViewOpenExternalFailed;
-
-  /// No description provided for @forumWebViewClose.
-  ///
-  /// In zh, this message translates to:
-  /// **'关闭论坛页面'**
-  String get forumWebViewClose;
 
   /// No description provided for @forumWebViewReplyThread.
   ///
@@ -936,12 +858,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'返回首页'**
   String get forumWebViewBackHome;
-
-  /// No description provided for @forumWebViewFeatureInProgress.
-  ///
-  /// In zh, this message translates to:
-  /// **'功能开发中'**
-  String get forumWebViewFeatureInProgress;
 
   /// No description provided for @forumProcessing.
   ///
@@ -1021,29 +937,11 @@ abstract class AppLocalizations {
   /// **'倒序浏览'**
   String get forumWebViewReverseOrder;
 
-  /// No description provided for @forumWebViewLocationFallback.
-  ///
-  /// In zh, this message translates to:
-  /// **'楼层定位失败，已打开帖子'**
-  String get forumWebViewLocationFallback;
-
   /// No description provided for @forumWebViewPostLinkFallback.
   ///
   /// In zh, this message translates to:
   /// **'帖子链接解析失败，已在网页中打开'**
   String get forumWebViewPostLinkFallback;
-
-  /// No description provided for @forumWebViewReplySuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'回复成功'**
-  String get forumWebViewReplySuccess;
-
-  /// No description provided for @forumWebViewPostSuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'发布成功'**
-  String get forumWebViewPostSuccess;
 
   /// 当前版块搜索页标题；board 是服务器返回的版块名
   ///
@@ -1080,12 +978,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'搜索记录'**
   String get historySearchOpen;
-
-  /// No description provided for @historySearchClose.
-  ///
-  /// In zh, this message translates to:
-  /// **'退出搜索'**
-  String get historySearchClose;
 
   /// No description provided for @historySearchClear.
   ///
@@ -2021,12 +1913,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'原帖'**
   String get libraryDetailSourceThread;
-
-  /// No description provided for @libraryDetailNoNovelCover.
-  ///
-  /// In zh, this message translates to:
-  /// **'小说无封面'**
-  String get libraryDetailNoNovelCover;
 
   /// No description provided for @libraryDetailAuthor.
   ///
@@ -3014,18 +2900,6 @@ abstract class AppLocalizations {
   /// **'章节 {sourceTid}'**
   String comicChapterFallbackTitle(String sourceTid);
 
-  /// No description provided for @comicAddToShelf.
-  ///
-  /// In zh, this message translates to:
-  /// **'加入书架'**
-  String get comicAddToShelf;
-
-  /// No description provided for @comicAlreadyInShelf.
-  ///
-  /// In zh, this message translates to:
-  /// **'已在书架'**
-  String get comicAlreadyInShelf;
-
   /// No description provided for @comicNoImages.
   ///
   /// In zh, this message translates to:
@@ -3488,12 +3362,6 @@ abstract class AppLocalizations {
   /// **'章节 {sourceTid}'**
   String novelChapterFallbackTitle(String sourceTid);
 
-  /// No description provided for @novelOriginalBadge.
-  ///
-  /// In zh, this message translates to:
-  /// **'原创'**
-  String get novelOriginalBadge;
-
   /// No description provided for @novelOpenInReader.
   ///
   /// In zh, this message translates to:
@@ -3511,18 +3379,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存章节打开方式失败：{error}'**
   String novelSaveOpenModeFailed(String error);
-
-  /// No description provided for @novelSourceRouteDialogTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'无法定位原帖楼层'**
-  String get novelSourceRouteDialogTitle;
-
-  /// No description provided for @novelOpenThreadHome.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开帖子首页'**
-  String get novelOpenThreadHome;
 
   /// No description provided for @novelSourceRouteInvalidTid.
   ///
@@ -3660,12 +3516,6 @@ abstract class AppLocalizations {
   /// **'显示设置'**
   String get novelDisplaySettings;
 
-  /// No description provided for @novelTypography.
-  ///
-  /// In zh, this message translates to:
-  /// **'排版'**
-  String get novelTypography;
-
   /// No description provided for @novelFontSize.
   ///
   /// In zh, this message translates to:
@@ -3773,12 +3623,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'跟随应用'**
   String get novelThemeFollowApp;
-
-  /// No description provided for @novelReading.
-  ///
-  /// In zh, this message translates to:
-  /// **'阅读'**
-  String get novelReading;
 
   /// No description provided for @novelReadingMode.
   ///
@@ -3984,12 +3828,6 @@ abstract class AppLocalizations {
   /// **'当前'**
   String get novelCurrent;
 
-  /// No description provided for @novelLastRead.
-  ///
-  /// In zh, this message translates to:
-  /// **'上次阅读'**
-  String get novelLastRead;
-
   /// No description provided for @novelNextChapter.
   ///
   /// In zh, this message translates to:
@@ -4014,29 +3852,11 @@ abstract class AppLocalizations {
   /// **'当前窗口无法生成分页布局'**
   String get novelPagedWindowUnavailable;
 
-  /// No description provided for @novelPagedPreparing.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在准备分页正文'**
-  String get novelPagedPreparing;
-
-  /// No description provided for @novelPagedCalculating.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在计算分页布局'**
-  String get novelPagedCalculating;
-
   /// No description provided for @novelPagedNoContent.
   ///
   /// In zh, this message translates to:
   /// **'本章没有可显示的正文'**
   String get novelPagedNoContent;
-
-  /// No description provided for @novelPagedRestoringPosition.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在恢复阅读位置'**
-  String get novelPagedRestoringPosition;
 
   /// No description provided for @novelPagedLayoutFailed.
   ///
@@ -4186,12 +4006,6 @@ abstract class AppLocalizations {
   /// **'登录后查看个人资料、消息提醒'**
   String get moreMyProfileSignedOutSubtitle;
 
-  /// 个人资料入口副标题；username 是原始用户名，不进行内容转换
-  ///
-  /// In zh, this message translates to:
-  /// **'{username} 的资料与消息提醒'**
-  String moreMyProfileSubtitle(String username);
-
   /// No description provided for @moreUnusedImages.
   ///
   /// In zh, this message translates to:
@@ -4227,12 +4041,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在确认登录状态…'**
   String get moreAccountChecking;
-
-  /// No description provided for @moreAccountCredits.
-  ///
-  /// In zh, this message translates to:
-  /// **'总积分：{value}'**
-  String moreAccountCredits(String value);
 
   /// No description provided for @moreAccountThreads.
   ///
@@ -4288,29 +4096,11 @@ abstract class AppLocalizations {
   /// **'资料暂时无法加载'**
   String get moreAccountLoadFailed;
 
-  /// No description provided for @moreLoginSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'登录论坛账号并同步登录状态'**
-  String get moreLoginSubtitle;
-
   /// No description provided for @moreLogout.
   ///
   /// In zh, this message translates to:
   /// **'退出登录'**
   String get moreLogout;
-
-  /// No description provided for @moreLogoutSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'退出当前论坛账号'**
-  String get moreLogoutSubtitle;
-
-  /// 已登录账号副标题；username 是原始用户名
-  ///
-  /// In zh, this message translates to:
-  /// **'当前账号：{username}'**
-  String moreLogoutSubtitleUsername(String username);
 
   /// No description provided for @moreLogoutConfirmTitle.
   ///
@@ -4336,23 +4126,11 @@ abstract class AppLocalizations {
   /// **'退出登录失败：{error}'**
   String moreLogoutFailed(String error);
 
-  /// No description provided for @moreForumCurrentMode.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前：{mode}'**
-  String moreForumCurrentMode(String mode);
-
   /// No description provided for @moreAppearance.
   ///
   /// In zh, this message translates to:
   /// **'外观与文字'**
   String get moreAppearance;
-
-  /// No description provided for @moreCurrentTheme.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前：{theme}'**
-  String moreCurrentTheme(String theme);
 
   /// No description provided for @moreColorThemeSectionTitle.
   ///
@@ -4540,35 +4318,6 @@ abstract class AppLocalizations {
   /// **'缓存队列'**
   String get moreDownloadQueue;
 
-  /// No description provided for @moreDownloadParsingImages.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在解析图片'**
-  String get moreDownloadParsingImages;
-
-  /// 缓存队列当前任务摘要；标题和章节名是原始业务内容
-  ///
-  /// In zh, this message translates to:
-  /// **'正在缓存《{comicTitle}》 {episodeTitle} · {progress}{waitingCount, plural, =0 {} other { · 等待 {waitingCount}}}'**
-  String moreDownloadActiveProgress(
-    String comicTitle,
-    String episodeTitle,
-    String progress,
-    int waitingCount,
-  );
-
-  /// No description provided for @moreDownloadWaiting.
-  ///
-  /// In zh, this message translates to:
-  /// **'等待缓存 · {count, plural, =0 {0 个任务} other {{count} 个任务}}'**
-  String moreDownloadWaiting(int count);
-
-  /// No description provided for @moreDownloadFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count, plural, =0 {0 个任务缓存失败} other {{count} 个任务缓存失败}}'**
-  String moreDownloadFailed(int count);
-
   /// No description provided for @moreDownloadEmpty.
   ///
   /// In zh, this message translates to:
@@ -4641,23 +4390,11 @@ abstract class AppLocalizations {
   /// **'Quill Composer 原型'**
   String get moreDebugQuillComposer;
 
-  /// No description provided for @moreDebugQuillComposerSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'验证所见即所得的 Discuz BBCode 转换'**
-  String get moreDebugQuillComposerSubtitle;
-
   /// No description provided for @moreDebugHtmlRenderer.
   ///
   /// In zh, this message translates to:
   /// **'HTML 正文渲染原型'**
   String get moreDebugHtmlRenderer;
-
-  /// No description provided for @moreDebugHtmlRendererSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'验证复杂正文 HTML 的原生渲染'**
-  String get moreDebugHtmlRendererSubtitle;
 
   /// 数据与存储页面加载失败提示；error 是安全的外部错误摘要
   ///
@@ -4670,12 +4407,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'清理缓存'**
   String get moreStorageClearCache;
-
-  /// No description provided for @moreStorageClear.
-  ///
-  /// In zh, this message translates to:
-  /// **'清理'**
-  String get moreStorageClear;
 
   /// No description provided for @moreStorageCacheSectionTitle.
   ///
@@ -4707,12 +4438,6 @@ abstract class AppLocalizations {
   /// **'清理 HTML、解析快照与常规图片缓存；长期缓存、封面、离线内容和用户数据会保留。'**
   String get moreStorageCacheDescription;
 
-  /// No description provided for @moreStorageLocation.
-  ///
-  /// In zh, this message translates to:
-  /// **'存储位置'**
-  String get moreStorageLocation;
-
   /// No description provided for @moreStorageDefaultLocation.
   ///
   /// In zh, this message translates to:
@@ -4724,18 +4449,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'自定义位置'**
   String get moreStorageCustomLocation;
-
-  /// No description provided for @moreStorageChooseDirectory.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择自定义目录'**
-  String get moreStorageChooseDirectory;
-
-  /// No description provided for @moreStorageRestoreDefault.
-  ///
-  /// In zh, this message translates to:
-  /// **'恢复默认'**
-  String get moreStorageRestoreDefault;
 
   /// No description provided for @moreStorageMigrationTitle.
   ///
@@ -4790,12 +4503,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重试迁移'**
   String get moreStorageMigrationRetry;
-
-  /// No description provided for @moreStorageMaximumCache.
-  ///
-  /// In zh, this message translates to:
-  /// **'最大缓存：{size}'**
-  String moreStorageMaximumCache(String size);
 
   /// No description provided for @moreStorageNoticeCachePartiallyCleared.
   ///
@@ -5229,12 +4936,6 @@ abstract class AppLocalizations {
   /// **'正在读取帖子'**
   String get threadDetailLoading;
 
-  /// No description provided for @threadDetailRefresh.
-  ///
-  /// In zh, this message translates to:
-  /// **'刷新帖子详情'**
-  String get threadDetailRefresh;
-
   /// No description provided for @threadDetailOnlyAuthor.
   ///
   /// In zh, this message translates to:
@@ -5301,12 +5002,6 @@ abstract class AppLocalizations {
   /// **'编辑'**
   String get threadDetailEdit;
 
-  /// No description provided for @threadDetailShare.
-  ///
-  /// In zh, this message translates to:
-  /// **'分享'**
-  String get threadDetailShare;
-
   /// No description provided for @threadDetailCopyLink.
   ///
   /// In zh, this message translates to:
@@ -5337,12 +5032,6 @@ abstract class AppLocalizations {
   /// **'楼层链接复制失败'**
   String get threadDetailCopyFloorLinkFailed;
 
-  /// No description provided for @threadDetailExternalLink.
-  ///
-  /// In zh, this message translates to:
-  /// **'外部链接'**
-  String get threadDetailExternalLink;
-
   /// No description provided for @threadDetailHomeLink.
   ///
   /// In zh, this message translates to:
@@ -5372,12 +5061,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已收藏'**
   String get threadDetailUnfavorite;
-
-  /// No description provided for @threadDetailOpenSource.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开原帖'**
-  String get threadDetailOpenSource;
 
   /// No description provided for @threadDetailMore.
   ///
@@ -5427,29 +5110,11 @@ abstract class AppLocalizations {
   /// **'页面加载失败：{error}'**
   String threadDetailPageLoadFailed(String error);
 
-  /// No description provided for @threadDetailFloorLocatorFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'楼层定位失败，已打开帖子'**
-  String get threadDetailFloorLocatorFailed;
-
   /// No description provided for @threadDetailUidMissing.
   ///
   /// In zh, this message translates to:
   /// **'用户 UID 缺失'**
   String get threadDetailUidMissing;
-
-  /// No description provided for @threadFavoriteSuccess.
-  ///
-  /// In zh, this message translates to:
-  /// **'收藏成功'**
-  String get threadFavoriteSuccess;
-
-  /// No description provided for @threadFavoriteSuccessSyncFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'收藏成功，但收藏书架同步失败'**
-  String get threadFavoriteSuccessSyncFailed;
 
   /// No description provided for @threadFavoriteFailed.
   ///
@@ -5522,30 +5187,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选项文字复制失败，请重试'**
   String get threadPollCopyOptionFailed;
-
-  /// No description provided for @threadPollMultipleChoice.
-  ///
-  /// In zh, this message translates to:
-  /// **'可多选'**
-  String get threadPollMultipleChoice;
-
-  /// No description provided for @threadPollDeadline.
-  ///
-  /// In zh, this message translates to:
-  /// **'截止时间'**
-  String get threadPollDeadline;
-
-  /// No description provided for @threadPollResults.
-  ///
-  /// In zh, this message translates to:
-  /// **'投票结果'**
-  String get threadPollResults;
-
-  /// No description provided for @threadPollSubmit.
-  ///
-  /// In zh, this message translates to:
-  /// **'提交'**
-  String get threadPollSubmit;
 
   /// No description provided for @threadPollSubmitting.
   ///
@@ -5684,12 +5325,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{range}，今日剩余 {remaining, plural, =0 {0} other {{remaining}}}'**
   String threadRatingRangeWithRemaining(String range, int remaining);
-
-  /// No description provided for @threadRatingRemaining.
-  ///
-  /// In zh, this message translates to:
-  /// **'今日剩余 {count}'**
-  String threadRatingRemaining(int count);
 
   /// No description provided for @threadRatingParticipants.
   ///
@@ -5835,12 +5470,6 @@ abstract class AppLocalizations {
   /// **'点评失败：{error}'**
   String threadCommentFailed(String error);
 
-  /// No description provided for @threadReplyContentRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'请输入回复内容'**
-  String get threadReplyContentRequired;
-
   /// No description provided for @threadReplySuccess.
   ///
   /// In zh, this message translates to:
@@ -5852,18 +5481,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'回复失败：{error}'**
   String threadReplyFailed(String error);
-
-  /// No description provided for @threadAttachmentOpen.
-  ///
-  /// In zh, this message translates to:
-  /// **'打开附件'**
-  String get threadAttachmentOpen;
-
-  /// No description provided for @threadImageSave.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存图片'**
-  String get threadImageSave;
 
   /// No description provided for @threadImageDownload.
   ///
@@ -6687,12 +6304,6 @@ abstract class AppLocalizations {
   /// **'输入标题'**
   String get postingSubjectHint;
 
-  /// No description provided for @postingBodyHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'请输入正文'**
-  String get postingBodyHint;
-
   /// No description provided for @postingFormLoading.
   ///
   /// In zh, this message translates to:
@@ -6777,12 +6388,6 @@ abstract class AppLocalizations {
   /// **'帖子类型'**
   String get postingThreadKind;
 
-  /// No description provided for @postingPollConstraints.
-  ///
-  /// In zh, this message translates to:
-  /// **'至少 {min} 个选项；最多 {max} 个，单项 ≤ {maxLength} 字符'**
-  String postingPollConstraints(int min, int max, int maxLength);
-
   /// No description provided for @postingPollSummary.
   ///
   /// In zh, this message translates to:
@@ -6836,18 +6441,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'截止天数'**
   String get postingPollDeadline;
-
-  /// No description provided for @postingPollNeverExpires.
-  ///
-  /// In zh, this message translates to:
-  /// **'不限期'**
-  String get postingPollNeverExpires;
-
-  /// No description provided for @postingPollDays.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count, plural, =0 {不限期} other {{count} 天}}'**
-  String postingPollDays(int count);
 
   /// No description provided for @postingPollPublicVoters.
   ///
@@ -7077,12 +6670,6 @@ abstract class AppLocalizations {
   /// **'搜索'**
   String get commonSearch;
 
-  /// No description provided for @commonMenu.
-  ///
-  /// In zh, this message translates to:
-  /// **'菜单'**
-  String get commonMenu;
-
   /// No description provided for @commonPreviousPage.
   ///
   /// In zh, this message translates to:
@@ -7226,12 +6813,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'登录失败：{error}'**
   String authLoginFailed(String error);
-
-  /// No description provided for @authLoginWelcome.
-  ///
-  /// In zh, this message translates to:
-  /// **'欢迎回来，{username}'**
-  String authLoginWelcome(String username);
 
   /// No description provided for @authWebViewVerificationFailed.
   ///
@@ -7417,12 +6998,6 @@ abstract class AppLocalizations {
   /// **'输入关键词'**
   String get searchInputHint;
 
-  /// No description provided for @searchLoadMore.
-  ///
-  /// In zh, this message translates to:
-  /// **'查看更多'**
-  String get searchLoadMore;
-
   /// No description provided for @searchRetryAfter.
   ///
   /// In zh, this message translates to:
@@ -7477,12 +7052,6 @@ abstract class AppLocalizations {
   /// **'标签页加载失败：{error}'**
   String tagLoadFailed(String error);
 
-  /// No description provided for @tagRelatedThreads.
-  ///
-  /// In zh, this message translates to:
-  /// **'{count, plural, =0 {暂无相关帖子} other {{count} 个相关帖子}}'**
-  String tagRelatedThreads(int count);
-
   /// No description provided for @tagReplies.
   ///
   /// In zh, this message translates to:
@@ -7500,12 +7069,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最后发表 {value}'**
   String tagLastPost(String value);
-
-  /// No description provided for @tagMore.
-  ///
-  /// In zh, this message translates to:
-  /// **'更多'**
-  String get tagMore;
 
   /// No description provided for @tagEmpty.
   ///
@@ -7686,12 +7249,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{username}的资料'**
   String profileUserTitle(String username);
-
-  /// No description provided for @profileHome.
-  ///
-  /// In zh, this message translates to:
-  /// **'首页'**
-  String get profileHome;
 
   /// No description provided for @profileLoginRequired.
   ///
@@ -8161,18 +7718,6 @@ abstract class AppLocalizations {
   /// **'消息提醒'**
   String get profileMessageCenterTitle;
 
-  /// No description provided for @profileNotificationsTab.
-  ///
-  /// In zh, this message translates to:
-  /// **'提醒 {count}'**
-  String profileNotificationsTab(int count);
-
-  /// No description provided for @profileMessagesTab.
-  ///
-  /// In zh, this message translates to:
-  /// **'消息 {count}'**
-  String profileMessagesTab(int count);
-
   /// No description provided for @profileNoNotifications.
   ///
   /// In zh, this message translates to:
@@ -8197,23 +7742,11 @@ abstract class AppLocalizations {
   /// **'私信'**
   String get profilePrivateMessage;
 
-  /// No description provided for @profileMessageTo.
-  ///
-  /// In zh, this message translates to:
-  /// **'发给 {name}'**
-  String profileMessageTo(String name);
-
   /// No description provided for @profileNewBadge.
   ///
   /// In zh, this message translates to:
   /// **'新'**
   String get profileNewBadge;
-
-  /// No description provided for @profileMessagesLoadFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'消息加载失败：{error}'**
-  String profileMessagesLoadFailed(String error);
 
   /// No description provided for @threadPrototypeTitle.
   ///
@@ -8572,12 +8105,6 @@ abstract class AppLocalizations {
   /// **'重新验证'**
   String get postEditRetryVerification;
 
-  /// No description provided for @postEditFormExpired.
-  ///
-  /// In zh, this message translates to:
-  /// **'编辑表单已过期，正在重新获取后重试一次'**
-  String get postEditFormExpired;
-
   /// No description provided for @postEditPermissionDenied.
   ///
   /// In zh, this message translates to:
@@ -8607,12 +8134,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'服务器版本'**
   String get postEditServerVersion;
-
-  /// No description provided for @postEditLocalVersion.
-  ///
-  /// In zh, this message translates to:
-  /// **'本地版本'**
-  String get postEditLocalVersion;
 
   /// No description provided for @profileBlogEdit.
   ///
@@ -8673,12 +8194,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'暂时无法确认操作结果。请返回并刷新日志核对，避免重复提交'**
   String get profileBlogActionOutcomeUnknown;
-
-  /// No description provided for @profileBlogBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'正文'**
-  String get profileBlogBody;
 
   /// No description provided for @profileBlogImageUploadUnknown.
   ///
@@ -9303,12 +8818,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'刷新核对'**
   String get profileFriendRemovalVerify;
-
-  /// No description provided for @profileFriendRemoving.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在删除…'**
-  String get profileFriendRemoving;
 
   /// No description provided for @forumThreadBadgeClosed.
   ///

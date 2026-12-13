@@ -6,7 +6,6 @@ import 'package:sqflite/sqflite.dart';
 import 'package:y300/features/history/data/local/history_database_manager.dart';
 import 'package:y300/features/history/data/local/history_local_db.dart';
 import 'package:y300/features/history/data/repositories/sqflite_history_repository.dart';
-import 'package:y300/features/history/data/services/history_data_lifecycle_service.dart';
 import 'package:y300/features/history/data/services/debug_history_diagnostic_recorder.dart';
 import 'package:y300/features/history/domain/repositories/history_repository.dart';
 import 'package:y300/features/history/domain/services/history_clock.dart';
@@ -105,11 +104,3 @@ final restoreHistoryEntryUseCaseProvider = Provider<RestoreHistoryEntryUseCase>(
 final clearHistoryUseCaseProvider = Provider<ClearHistoryUseCase>((ref) {
   return ClearHistoryUseCase(ref.watch(historyRepositoryProvider));
 });
-
-final historyDataLifecycleServiceProvider =
-    Provider<HistoryDataLifecycleService>((ref) {
-      return HistoryDataLifecycleService(
-        databaseManager: ref.watch(historyDatabaseManagerProvider),
-        repository: ref.watch(historyRepositoryProvider),
-      );
-    });

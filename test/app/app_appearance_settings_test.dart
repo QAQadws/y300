@@ -6,7 +6,6 @@ import 'package:y300/app/settings/app_appearance_settings.dart';
 import 'package:y300/app/settings/app_appearance_settings_repository.dart';
 import 'package:y300/app/settings/app_ui_style_controller.dart';
 import 'package:y300/app/theme/app_theme_family.dart';
-import 'package:y300/core/config/app_storage_keys.dart';
 import 'package:y300/core/preferences/preference_key_names.dart';
 
 void main() {
@@ -100,7 +99,7 @@ void main() {
       () async {
         SharedPreferences.setMockInitialValues({
           PreferenceKeyNames.appThemeFamily: 'future_family',
-          AppStorageKeys.appThemePreference: 'future_theme',
+          PreferenceKeyNames.appThemePreference: 'future_theme',
         });
         final repository = SharedPrefsAppAppearanceSettingsRepository();
 

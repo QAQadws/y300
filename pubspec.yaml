@@ -118,7 +118,6 @@ flutter:
   assets:
     - assets/app_icon_transparent.png
     - assets/tag.json
-    - assets/readperm.json
     - assets/noavatar.png
     - assets/messages/grouppm.png
     - assets/messages/systempm.png

@@ -13,19 +13,17 @@ import 'package:y300/features/cache/data/providers/document_cache_providers.dart
 export 'yamibo_forum_transport_providers.dart';
 export 'yamibo_forum_source.dart';
 
-typedef Y300ThreadDetailHtmlDecoder =
-    ThreadDetailData Function(
-      String html, {
-      required String fallbackTid,
-      required int fallbackPage,
-      String fallbackSubject,
-    });
+typedef Y300ThreadDetailHtmlDecoder = ThreadDetailData Function(
+  String html, {
+  required String fallbackTid,
+  required int fallbackPage,
+  String fallbackSubject,
+});
 
-typedef Y300ThreadDetailApiDecoder =
-    ThreadDetailData Function(
-      Map<String, dynamic> variables, {
-      required int page,
-    });
+typedef Y300ThreadDetailApiDecoder = ThreadDetailData Function(
+  Map<String, dynamic> variables, {
+  required int page,
+});
 
 Y300ThreadDetailHtmlDecoder createY300ThreadDetailHtmlDecoder() {
   final parser = ThreadDetailHtmlParser(
@@ -53,11 +51,6 @@ Y300ThreadDetailApiDecoder createY300ThreadDetailApiDecoder() {
 final yamiboThreadDetailHtmlDecoderProvider =
     Provider<Y300ThreadDetailHtmlDecoder>((ref) {
       return createY300ThreadDetailHtmlDecoder();
-    });
-
-final yamiboThreadDetailApiDecoderProvider =
-    Provider<Y300ThreadDetailApiDecoder>((ref) {
-      return createY300ThreadDetailApiDecoder();
     });
 
 /// Process-wide package facade. Y300 intentionally injects its shared host

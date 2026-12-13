@@ -13,9 +13,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get comicInteractionLoadFailed => '互动信息加载失败，点击评分或回复重试';
 
   @override
-  String get comicInteractionUnavailable => '当前帖子暂不支持评分和回复';
-
-  @override
   String get comicRatingUnavailable => '当前帖子暂不支持评分';
 
   @override
@@ -69,9 +66,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageSending => '正在发送…';
 
   @override
-  String get messageSent => '消息已发送';
-
-  @override
   String get messageRecipient => '收件人用户名';
 
   @override
@@ -82,9 +76,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get messageRecipientAdd => '添加收件人';
-
-  @override
-  String get messageRecipientChooseFriends => '从好友中选择';
 
   @override
   String get messageRecipients => '收件人';
@@ -330,15 +321,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonUnknownError => '未知错误';
 
   @override
-  String get networkSecurityVerificationTitle => '安全验证';
-
-  @override
-  String get networkSecurityVerificationPreparing => '正在完成站点安全验证…';
-
-  @override
-  String get networkSecurityVerificationFailed => '安全验证未完成，请重试';
-
-  @override
   String get forumHomeTitle => '论坛首页';
 
   @override
@@ -346,9 +328,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get forumHomeSearch => '搜索论坛';
-
-  @override
-  String get forumHomeRefresh => '刷新论坛首页';
 
   @override
   String get forumHomeEmpty => '暂无论坛版块';
@@ -422,27 +401,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get forumDisplayCopiedLink => '已复制帖子链接';
-
-  @override
-  String get forumWebViewLoading => '正在加载论坛页面';
-
-  @override
-  String forumWebViewLoadFailed(String error) {
-    return '论坛页面加载失败：$error';
-  }
-
-  @override
-  String get forumWebViewRetry => '重试加载';
-
-  @override
-  String get forumWebViewOpenExternal => '在外部打开';
-
-  @override
   String get forumWebViewOpenExternalFailed => '打开外部链接失败';
-
-  @override
-  String get forumWebViewClose => '关闭论坛页面';
 
   @override
   String get forumWebViewReplyThread => '回复帖子';
@@ -452,9 +411,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get forumWebViewBackHome => '返回首页';
-
-  @override
-  String get forumWebViewFeatureInProgress => '功能开发中';
 
   @override
   String get forumProcessing => '处理中';
@@ -500,16 +456,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get forumWebViewReverseOrder => '倒序浏览';
 
   @override
-  String get forumWebViewLocationFallback => '楼层定位失败，已打开帖子';
-
-  @override
   String get forumWebViewPostLinkFallback => '帖子链接解析失败，已在网页中打开';
-
-  @override
-  String get forumWebViewReplySuccess => '回复成功';
-
-  @override
-  String get forumWebViewPostSuccess => '发布成功';
 
   @override
   String forumWebViewForumSearch(String board) {
@@ -532,9 +479,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get historySearchOpen => '搜索记录';
-
-  @override
-  String get historySearchClose => '退出搜索';
 
   @override
   String get historySearchClear => '清除搜索';
@@ -1200,9 +1144,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get libraryDetailSourceThread => '原帖';
 
   @override
-  String get libraryDetailNoNovelCover => '小说无封面';
-
-  @override
   String get libraryDetailAuthor => '作者';
 
   @override
@@ -1828,12 +1769,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get comicAddToShelf => '加入书架';
-
-  @override
-  String get comicAlreadyInShelf => '已在书架';
-
-  @override
   String get comicNoImages => '当前章节没有可阅读图片';
 
   @override
@@ -2103,9 +2038,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get novelOriginalBadge => '原创';
-
-  @override
   String get novelOpenInReader => '阅读器';
 
   @override
@@ -2115,12 +2047,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String novelSaveOpenModeFailed(String error) {
     return '保存章节打开方式失败：$error';
   }
-
-  @override
-  String get novelSourceRouteDialogTitle => '无法定位原帖楼层';
-
-  @override
-  String get novelOpenThreadHome => '打开帖子首页';
 
   @override
   String get novelSourceRouteInvalidTid => '章节缺少有效的来源 TID';
@@ -2223,9 +2149,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get novelDisplaySettings => '显示设置';
 
   @override
-  String get novelTypography => '排版';
-
-  @override
   String get novelFontSize => '字号';
 
   @override
@@ -2278,9 +2201,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get novelThemeFollowApp => '跟随应用';
-
-  @override
-  String get novelReading => '阅读';
 
   @override
   String get novelReadingMode => '阅读模式';
@@ -2385,9 +2305,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get novelCurrent => '当前';
 
   @override
-  String get novelLastRead => '上次阅读';
-
-  @override
   String novelNextChapter(String title) {
     return '下一章：$title';
   }
@@ -2402,16 +2319,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get novelPagedWindowUnavailable => '当前窗口无法生成分页布局';
 
   @override
-  String get novelPagedPreparing => '正在准备分页正文';
-
-  @override
-  String get novelPagedCalculating => '正在计算分页布局';
-
-  @override
   String get novelPagedNoContent => '本章没有可显示的正文';
-
-  @override
-  String get novelPagedRestoringPosition => '正在恢复阅读位置';
 
   @override
   String get novelPagedLayoutFailed => '分页布局失败';
@@ -2524,11 +2432,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get moreMyProfileSignedOutSubtitle => '登录后查看个人资料、消息提醒';
 
   @override
-  String moreMyProfileSubtitle(String username) {
-    return '$username 的资料与消息提醒';
-  }
-
-  @override
   String get moreUnusedImages => '未使用图片管理';
 
   @override
@@ -2545,11 +2448,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get moreAccountChecking => '正在确认登录状态…';
-
-  @override
-  String moreAccountCredits(String value) {
-    return '总积分：$value';
-  }
 
   @override
   String get moreAccountThreads => '主题';
@@ -2587,18 +2485,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get moreAccountLoadFailed => '资料暂时无法加载';
 
   @override
-  String get moreLoginSubtitle => '登录论坛账号并同步登录状态';
-
-  @override
   String get moreLogout => '退出登录';
-
-  @override
-  String get moreLogoutSubtitle => '退出当前论坛账号';
-
-  @override
-  String moreLogoutSubtitleUsername(String username) {
-    return '当前账号：$username';
-  }
 
   @override
   String get moreLogoutConfirmTitle => '退出登录';
@@ -2615,17 +2502,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String moreForumCurrentMode(String mode) {
-    return '当前：$mode';
-  }
-
-  @override
   String get moreAppearance => '外观与文字';
-
-  @override
-  String moreCurrentTheme(String theme) {
-    return '当前：$theme';
-  }
 
   @override
   String get moreColorThemeSectionTitle => '配色主题';
@@ -2733,47 +2610,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get moreDownloadQueue => '缓存队列';
 
   @override
-  String get moreDownloadParsingImages => '正在解析图片';
-
-  @override
-  String moreDownloadActiveProgress(
-    String comicTitle,
-    String episodeTitle,
-    String progress,
-    int waitingCount,
-  ) {
-    String _temp0 = intl.Intl.pluralLogic(
-      waitingCount,
-      locale: localeName,
-      other: ' · 等待 $waitingCount',
-      zero: '',
-    );
-    return '正在缓存《$comicTitle》 $episodeTitle · $progress$_temp0';
-  }
-
-  @override
-  String moreDownloadWaiting(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 个任务',
-      zero: '0 个任务',
-    );
-    return '等待缓存 · $_temp0';
-  }
-
-  @override
-  String moreDownloadFailed(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 个任务缓存失败',
-      zero: '0 个任务缓存失败',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get moreDownloadEmpty => '暂无缓存任务';
 
   @override
@@ -2814,13 +2650,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get moreDebugQuillComposer => 'Quill Composer 原型';
 
   @override
-  String get moreDebugQuillComposerSubtitle => '验证所见即所得的 Discuz BBCode 转换';
-
-  @override
   String get moreDebugHtmlRenderer => 'HTML 正文渲染原型';
-
-  @override
-  String get moreDebugHtmlRendererSubtitle => '验证复杂正文 HTML 的原生渲染';
 
   @override
   String moreStorageLoadFailed(String error) {
@@ -2829,9 +2659,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get moreStorageClearCache => '清理缓存';
-
-  @override
-  String get moreStorageClear => '清理';
 
   @override
   String get moreStorageCacheSectionTitle => '缓存管理';
@@ -2850,19 +2677,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '清理 HTML、解析快照与常规图片缓存；长期缓存、封面、离线内容和用户数据会保留。';
 
   @override
-  String get moreStorageLocation => '存储位置';
-
-  @override
   String get moreStorageDefaultLocation => '默认位置';
 
   @override
   String get moreStorageCustomLocation => '自定义位置';
-
-  @override
-  String get moreStorageChooseDirectory => '选择自定义目录';
-
-  @override
-  String get moreStorageRestoreDefault => '恢复默认';
 
   @override
   String get moreStorageMigrationTitle => '存储位置迁移';
@@ -2894,11 +2712,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get moreStorageMigrationRetry => '重试迁移';
-
-  @override
-  String moreStorageMaximumCache(String size) {
-    return '最大缓存：$size';
-  }
 
   @override
   String get moreStorageNoticeCachePartiallyCleared => '部分缓存清理失败，请稍后重试';
@@ -3133,9 +2946,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get threadDetailLoading => '正在读取帖子';
 
   @override
-  String get threadDetailRefresh => '刷新帖子详情';
-
-  @override
   String get threadDetailOnlyAuthor => '只看该作者';
 
   @override
@@ -3171,9 +2981,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get threadDetailEdit => '编辑';
 
   @override
-  String get threadDetailShare => '分享';
-
-  @override
   String get threadDetailCopyLink => '复制链接';
 
   @override
@@ -3187,9 +2994,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get threadDetailCopyFloorLinkFailed => '楼层链接复制失败';
-
-  @override
-  String get threadDetailExternalLink => '外部链接';
 
   @override
   String get threadDetailHomeLink => '首页链接';
@@ -3207,9 +3011,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get threadDetailUnfavorite => '已收藏';
-
-  @override
-  String get threadDetailOpenSource => '打开原帖';
 
   @override
   String get threadDetailMore => '更多';
@@ -3242,16 +3043,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get threadDetailFloorLocatorFailed => '楼层定位失败，已打开帖子';
-
-  @override
   String get threadDetailUidMissing => '用户 UID 缺失';
-
-  @override
-  String get threadFavoriteSuccess => '收藏成功';
-
-  @override
-  String get threadFavoriteSuccessSyncFailed => '收藏成功，但收藏书架同步失败';
 
   @override
   String threadFavoriteFailed(String error) {
@@ -3290,18 +3082,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get threadPollCopyOptionFailed => '选项文字复制失败，请重试';
-
-  @override
-  String get threadPollMultipleChoice => '可多选';
-
-  @override
-  String get threadPollDeadline => '截止时间';
-
-  @override
-  String get threadPollResults => '投票结果';
-
-  @override
-  String get threadPollSubmit => '提交';
 
   @override
   String get threadPollSubmitting => '投票中…';
@@ -3399,11 +3179,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String threadRatingRemaining(int count) {
-    return '今日剩余 $count';
-  }
-
-  @override
   String get threadRatingParticipants => '参与人数';
 
   @override
@@ -3488,21 +3263,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get threadReplyContentRequired => '请输入回复内容';
-
-  @override
   String get threadReplySuccess => '回复成功';
 
   @override
   String threadReplyFailed(String error) {
     return '回复失败：$error';
   }
-
-  @override
-  String get threadAttachmentOpen => '打开附件';
-
-  @override
-  String get threadImageSave => '保存图片';
 
   @override
   String get threadImageDownload => '下载当前图片';
@@ -4004,9 +3770,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get postingSubjectHint => '输入标题';
 
   @override
-  String get postingBodyHint => '请输入正文';
-
-  @override
   String get postingFormLoading => '正在加载发帖表单';
 
   @override
@@ -4053,11 +3816,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get postingThreadKind => '帖子类型';
 
   @override
-  String postingPollConstraints(int min, int max, int maxLength) {
-    return '至少 $min 个选项；最多 $max 个，单项 ≤ $maxLength 字符';
-  }
-
-  @override
   String postingPollSummary(int count, String mode) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4101,20 +3859,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get postingPollDeadline => '截止天数';
-
-  @override
-  String get postingPollNeverExpires => '不限期';
-
-  @override
-  String postingPollDays(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 天',
-      zero: '不限期',
-    );
-    return '$_temp0';
-  }
 
   @override
   String get postingPollPublicVoters => '公开投票人';
@@ -4251,9 +3995,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonSearch => '搜索';
 
   @override
-  String get commonMenu => '菜单';
-
-  @override
   String get commonPreviousPage => '上一页';
 
   @override
@@ -4333,11 +4074,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String authLoginFailed(String error) {
     return '登录失败：$error';
-  }
-
-  @override
-  String authLoginWelcome(String username) {
-    return '欢迎回来，$username';
   }
 
   @override
@@ -4441,9 +4177,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchInputHint => '输入关键词';
 
   @override
-  String get searchLoadMore => '查看更多';
-
-  @override
   String searchRetryAfter(int seconds) {
     return '请 $seconds 秒后重试';
   }
@@ -4483,17 +4216,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String tagRelatedThreads(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 个相关帖子',
-      zero: '暂无相关帖子',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String tagReplies(int count) {
     return '回复 $count';
   }
@@ -4507,9 +4229,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String tagLastPost(String value) {
     return '最后发表 $value';
   }
-
-  @override
-  String get tagMore => '更多';
 
   @override
   String get tagEmpty => '暂无相关帖子';
@@ -4604,9 +4323,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String profileUserTitle(String username) {
     return '$username的资料';
   }
-
-  @override
-  String get profileHome => '首页';
 
   @override
   String get profileLoginRequired => '请先登录后查看个人资料';
@@ -4863,16 +4579,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileMessageCenterTitle => '消息提醒';
 
   @override
-  String profileNotificationsTab(int count) {
-    return '提醒 $count';
-  }
-
-  @override
-  String profileMessagesTab(int count) {
-    return '消息 $count';
-  }
-
-  @override
   String get profileNoNotifications => '暂无提醒';
 
   @override
@@ -4885,17 +4591,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profilePrivateMessage => '私信';
 
   @override
-  String profileMessageTo(String name) {
-    return '发给 $name';
-  }
-
-  @override
   String get profileNewBadge => '新';
-
-  @override
-  String profileMessagesLoadFailed(String error) {
-    return '消息加载失败：$error';
-  }
 
   @override
   String get threadPrototypeTitle => 'HTML 正文渲染原型';
@@ -5165,9 +4861,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get postEditRetryVerification => '重新验证';
 
   @override
-  String get postEditFormExpired => '编辑表单已过期，正在重新获取后重试一次';
-
-  @override
   String get postEditPermissionDenied => '没有权限保存此帖子';
 
   @override
@@ -5183,9 +4876,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get postEditServerVersion => '服务器版本';
-
-  @override
-  String get postEditLocalVersion => '本地版本';
 
   @override
   String get profileBlogEdit => '编辑日志';
@@ -5216,9 +4906,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get profileBlogActionOutcomeUnknown => '暂时无法确认操作结果。请返回并刷新日志核对，避免重复提交';
-
-  @override
-  String get profileBlogBody => '正文';
 
   @override
   String get profileBlogImageUploadUnknown => '无法确认图片是否上传成功，已停止本次上传。请在网页相册中核实';
@@ -5569,9 +5256,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileFriendRemovalVerify => '刷新核对';
 
   @override
-  String get profileFriendRemoving => '正在删除…';
-
-  @override
   String get forumThreadBadgeClosed => '关闭';
 
   @override
@@ -5772,9 +5456,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get comicInteractionLoadFailed => '互動資訊載入失敗，點擊評分或回覆重試';
 
   @override
-  String get comicInteractionUnavailable => '目前帖子暫不支援評分和回覆';
-
-  @override
   String get comicRatingUnavailable => '目前帖子暫不支援評分';
 
   @override
@@ -5828,9 +5509,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get messageSending => '正在傳送…';
 
   @override
-  String get messageSent => '訊息已傳送';
-
-  @override
   String get messageRecipient => '收件人使用者名稱';
 
   @override
@@ -5841,9 +5519,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get messageRecipientAdd => '新增收件人';
-
-  @override
-  String get messageRecipientChooseFriends => '從好友中選擇';
 
   @override
   String get messageRecipients => '收件人';
@@ -6089,15 +5764,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get commonUnknownError => '未知錯誤';
 
   @override
-  String get networkSecurityVerificationTitle => '安全驗證';
-
-  @override
-  String get networkSecurityVerificationPreparing => '正在完成網站安全驗證…';
-
-  @override
-  String get networkSecurityVerificationFailed => '安全驗證未完成，請重試';
-
-  @override
   String get forumHomeTitle => '論壇首頁';
 
   @override
@@ -6105,9 +5771,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get forumHomeSearch => '搜尋論壇';
-
-  @override
-  String get forumHomeRefresh => '重新整理論壇首頁';
 
   @override
   String get forumHomeEmpty => '目前沒有論壇版塊';
@@ -6181,27 +5844,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get forumDisplayCopiedLink => '已複製帖子連結';
-
-  @override
-  String get forumWebViewLoading => '正在載入論壇頁面';
-
-  @override
-  String forumWebViewLoadFailed(String error) {
-    return '論壇頁面載入失敗：$error';
-  }
-
-  @override
-  String get forumWebViewRetry => '重試載入';
-
-  @override
-  String get forumWebViewOpenExternal => '在外部開啟';
-
-  @override
   String get forumWebViewOpenExternalFailed => '開啟外部連結失敗';
-
-  @override
-  String get forumWebViewClose => '關閉論壇頁面';
 
   @override
   String get forumWebViewReplyThread => '回覆帖子';
@@ -6211,9 +5854,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get forumWebViewBackHome => '返回首頁';
-
-  @override
-  String get forumWebViewFeatureInProgress => '功能開發中';
 
   @override
   String get forumProcessing => '處理中';
@@ -6259,16 +5899,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get forumWebViewReverseOrder => '倒序瀏覽';
 
   @override
-  String get forumWebViewLocationFallback => '樓層定位失敗，已開啟帖子';
-
-  @override
   String get forumWebViewPostLinkFallback => '帖子連結解析失敗，已在網頁中開啟';
-
-  @override
-  String get forumWebViewReplySuccess => '回覆成功';
-
-  @override
-  String get forumWebViewPostSuccess => '發布成功';
 
   @override
   String forumWebViewForumSearch(String board) {
@@ -6291,9 +5922,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get historySearchOpen => '搜尋記錄';
-
-  @override
-  String get historySearchClose => '退出搜尋';
 
   @override
   String get historySearchClear => '清除搜尋';
@@ -6959,9 +6587,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get libraryDetailSourceThread => '原帖';
 
   @override
-  String get libraryDetailNoNovelCover => '小說無封面';
-
-  @override
   String get libraryDetailAuthor => '作者';
 
   @override
@@ -7587,12 +7212,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get comicAddToShelf => '加入書架';
-
-  @override
-  String get comicAlreadyInShelf => '已在書架';
-
-  @override
   String get comicNoImages => '目前章節沒有可閱讀圖片';
 
   @override
@@ -7862,9 +7481,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get novelOriginalBadge => '原創';
-
-  @override
   String get novelOpenInReader => '閱讀器';
 
   @override
@@ -7874,12 +7490,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String novelSaveOpenModeFailed(String error) {
     return '儲存章節開啟方式失敗：$error';
   }
-
-  @override
-  String get novelSourceRouteDialogTitle => '無法定位原帖樓層';
-
-  @override
-  String get novelOpenThreadHome => '開啟帖子首頁';
 
   @override
   String get novelSourceRouteInvalidTid => '章節缺少有效的來源 TID';
@@ -7982,9 +7592,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get novelDisplaySettings => '顯示設定';
 
   @override
-  String get novelTypography => '排版';
-
-  @override
   String get novelFontSize => '字號';
 
   @override
@@ -8037,9 +7644,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get novelThemeFollowApp => '跟隨應用程式';
-
-  @override
-  String get novelReading => '閱讀';
 
   @override
   String get novelReadingMode => '閱讀模式';
@@ -8144,9 +7748,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get novelCurrent => '目前';
 
   @override
-  String get novelLastRead => '上次閱讀';
-
-  @override
   String novelNextChapter(String title) {
     return '下一章：$title';
   }
@@ -8161,16 +7762,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get novelPagedWindowUnavailable => '目前視窗無法產生分頁版面';
 
   @override
-  String get novelPagedPreparing => '正在準備分頁正文';
-
-  @override
-  String get novelPagedCalculating => '正在計算分頁版面';
-
-  @override
   String get novelPagedNoContent => '本章沒有可顯示的正文';
-
-  @override
-  String get novelPagedRestoringPosition => '正在恢復閱讀位置';
 
   @override
   String get novelPagedLayoutFailed => '分頁版面失敗';
@@ -8283,11 +7875,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get moreMyProfileSignedOutSubtitle => '登入後查看個人資料、訊息提醒';
 
   @override
-  String moreMyProfileSubtitle(String username) {
-    return '$username 的資料與訊息提醒';
-  }
-
-  @override
   String get moreUnusedImages => '未使用圖片管理';
 
   @override
@@ -8304,11 +7891,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get moreAccountChecking => '正在確認登入狀態…';
-
-  @override
-  String moreAccountCredits(String value) {
-    return '總積分：$value';
-  }
 
   @override
   String get moreAccountThreads => '主題';
@@ -8346,18 +7928,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get moreAccountLoadFailed => '資料暫時無法載入';
 
   @override
-  String get moreLoginSubtitle => '登入論壇帳號並同步登入狀態';
-
-  @override
   String get moreLogout => '登出';
-
-  @override
-  String get moreLogoutSubtitle => '登出目前論壇帳號';
-
-  @override
-  String moreLogoutSubtitleUsername(String username) {
-    return '目前帳號：$username';
-  }
 
   @override
   String get moreLogoutConfirmTitle => '登出';
@@ -8374,17 +7945,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String moreForumCurrentMode(String mode) {
-    return '目前：$mode';
-  }
-
-  @override
   String get moreAppearance => '外觀與文字';
-
-  @override
-  String moreCurrentTheme(String theme) {
-    return '目前：$theme';
-  }
 
   @override
   String get moreColorThemeSectionTitle => '配色主題';
@@ -8492,47 +8053,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get moreDownloadQueue => '快取佇列';
 
   @override
-  String get moreDownloadParsingImages => '正在解析圖片';
-
-  @override
-  String moreDownloadActiveProgress(
-    String comicTitle,
-    String episodeTitle,
-    String progress,
-    int waitingCount,
-  ) {
-    String _temp0 = intl.Intl.pluralLogic(
-      waitingCount,
-      locale: localeName,
-      other: ' · 等待 $waitingCount',
-      zero: '',
-    );
-    return '正在快取《$comicTitle》 $episodeTitle · $progress$_temp0';
-  }
-
-  @override
-  String moreDownloadWaiting(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 個工作',
-      zero: '0 個工作',
-    );
-    return '等待快取 · $_temp0';
-  }
-
-  @override
-  String moreDownloadFailed(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 個工作快取失敗',
-      zero: '0 個工作快取失敗',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String get moreDownloadEmpty => '目前沒有快取工作';
 
   @override
@@ -8573,13 +8093,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get moreDebugQuillComposer => 'Quill Composer 原型';
 
   @override
-  String get moreDebugQuillComposerSubtitle => '驗證所見即所得的 Discuz BBCode 轉換';
-
-  @override
   String get moreDebugHtmlRenderer => 'HTML 正文渲染原型';
-
-  @override
-  String get moreDebugHtmlRendererSubtitle => '驗證複雜正文 HTML 的原生渲染';
 
   @override
   String moreStorageLoadFailed(String error) {
@@ -8588,9 +8102,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get moreStorageClearCache => '清理快取';
-
-  @override
-  String get moreStorageClear => '清理';
 
   @override
   String get moreStorageCacheSectionTitle => '快取管理';
@@ -8609,19 +8120,10 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
       '清理 HTML、解析快照與一般圖片快取；長期快取、封面、離線內容和使用者資料會保留。';
 
   @override
-  String get moreStorageLocation => '儲存位置';
-
-  @override
   String get moreStorageDefaultLocation => '預設位置';
 
   @override
   String get moreStorageCustomLocation => '自訂位置';
-
-  @override
-  String get moreStorageChooseDirectory => '選擇自訂目錄';
-
-  @override
-  String get moreStorageRestoreDefault => '恢復預設';
 
   @override
   String get moreStorageMigrationTitle => '儲存位置遷移';
@@ -8653,11 +8155,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get moreStorageMigrationRetry => '重試遷移';
-
-  @override
-  String moreStorageMaximumCache(String size) {
-    return '最大快取：$size';
-  }
 
   @override
   String get moreStorageNoticeCachePartiallyCleared => '部分快取清理失敗，請稍後重試';
@@ -8892,9 +8389,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get threadDetailLoading => '正在讀取帖子';
 
   @override
-  String get threadDetailRefresh => '重新整理帖子詳情';
-
-  @override
   String get threadDetailOnlyAuthor => '只看該作者';
 
   @override
@@ -8930,9 +8424,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get threadDetailEdit => '編輯';
 
   @override
-  String get threadDetailShare => '分享';
-
-  @override
   String get threadDetailCopyLink => '複製連結';
 
   @override
@@ -8946,9 +8437,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get threadDetailCopyFloorLinkFailed => '樓層連結複製失敗';
-
-  @override
-  String get threadDetailExternalLink => '外部連結';
 
   @override
   String get threadDetailHomeLink => '首頁連結';
@@ -8966,9 +8454,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get threadDetailUnfavorite => '已收藏';
-
-  @override
-  String get threadDetailOpenSource => '開啟原帖';
 
   @override
   String get threadDetailMore => '更多';
@@ -9001,16 +8486,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get threadDetailFloorLocatorFailed => '樓層定位失敗，已開啟帖子';
-
-  @override
   String get threadDetailUidMissing => '使用者 UID 缺失';
-
-  @override
-  String get threadFavoriteSuccess => '收藏成功';
-
-  @override
-  String get threadFavoriteSuccessSyncFailed => '收藏成功，但收藏書架同步失敗';
 
   @override
   String threadFavoriteFailed(String error) {
@@ -9049,18 +8525,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get threadPollCopyOptionFailed => '選項文字複製失敗，請重試';
-
-  @override
-  String get threadPollMultipleChoice => '可複選';
-
-  @override
-  String get threadPollDeadline => '截止時間';
-
-  @override
-  String get threadPollResults => '投票結果';
-
-  @override
-  String get threadPollSubmit => '提交';
 
   @override
   String get threadPollSubmitting => '投票中…';
@@ -9158,11 +8622,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String threadRatingRemaining(int count) {
-    return '今日剩餘 $count';
-  }
-
-  @override
   String get threadRatingParticipants => '參與人數';
 
   @override
@@ -9247,21 +8706,12 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get threadReplyContentRequired => '請輸入回覆內容';
-
-  @override
   String get threadReplySuccess => '回覆成功';
 
   @override
   String threadReplyFailed(String error) {
     return '回覆失敗：$error';
   }
-
-  @override
-  String get threadAttachmentOpen => '開啟附件';
-
-  @override
-  String get threadImageSave => '儲存圖片';
 
   @override
   String get threadImageDownload => '下載目前圖片';
@@ -9764,9 +9214,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get postingSubjectHint => '輸入標題';
 
   @override
-  String get postingBodyHint => '請輸入正文';
-
-  @override
   String get postingFormLoading => '正在載入發帖表單';
 
   @override
@@ -9813,11 +9260,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get postingThreadKind => '帖子類型';
 
   @override
-  String postingPollConstraints(int min, int max, int maxLength) {
-    return '至少 $min 個選項；最多 $max 個，單項 ≤ $maxLength 個字';
-  }
-
-  @override
   String postingPollSummary(int count, String mode) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -9861,20 +9303,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get postingPollDeadline => '截止天數';
-
-  @override
-  String get postingPollNeverExpires => '不限期';
-
-  @override
-  String postingPollDays(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 天',
-      zero: '不限期',
-    );
-    return '$_temp0';
-  }
 
   @override
   String get postingPollPublicVoters => '公開投票人';
@@ -10011,9 +9439,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get commonSearch => '搜尋';
 
   @override
-  String get commonMenu => '選單';
-
-  @override
   String get commonPreviousPage => '上一頁';
 
   @override
@@ -10093,11 +9518,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String authLoginFailed(String error) {
     return '登入失敗：$error';
-  }
-
-  @override
-  String authLoginWelcome(String username) {
-    return '歡迎回來，$username';
   }
 
   @override
@@ -10201,9 +9621,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get searchInputHint => '輸入關鍵字';
 
   @override
-  String get searchLoadMore => '查看更多';
-
-  @override
   String searchRetryAfter(int seconds) {
     return '請在 $seconds 秒後重試';
   }
@@ -10243,17 +9660,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String tagRelatedThreads(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count 個相關帖子',
-      zero: '目前沒有相關帖子',
-    );
-    return '$_temp0';
-  }
-
-  @override
   String tagReplies(int count) {
     return '回覆 $count';
   }
@@ -10267,9 +9673,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String tagLastPost(String value) {
     return '最後發表 $value';
   }
-
-  @override
-  String get tagMore => '更多';
 
   @override
   String get tagEmpty => '目前沒有相關帖子';
@@ -10364,9 +9767,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String profileUserTitle(String username) {
     return '$username 的資料';
   }
-
-  @override
-  String get profileHome => '首頁';
 
   @override
   String get profileLoginRequired => '請先登入後查看個人資料';
@@ -10623,16 +10023,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get profileMessageCenterTitle => '訊息提醒';
 
   @override
-  String profileNotificationsTab(int count) {
-    return '提醒 $count';
-  }
-
-  @override
-  String profileMessagesTab(int count) {
-    return '訊息 $count';
-  }
-
-  @override
   String get profileNoNotifications => '目前沒有提醒';
 
   @override
@@ -10645,17 +10035,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get profilePrivateMessage => '私人訊息';
 
   @override
-  String profileMessageTo(String name) {
-    return '傳送給 $name';
-  }
-
-  @override
   String get profileNewBadge => '新';
-
-  @override
-  String profileMessagesLoadFailed(String error) {
-    return '訊息載入失敗：$error';
-  }
 
   @override
   String get threadPrototypeTitle => 'HTML 正文渲染原型';
@@ -10925,9 +10305,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get postEditRetryVerification => '重新驗證';
 
   @override
-  String get postEditFormExpired => '編輯表單已過期，正在重新取得後重試一次';
-
-  @override
   String get postEditPermissionDenied => '沒有權限儲存此帖子';
 
   @override
@@ -10943,9 +10320,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get postEditServerVersion => '伺服器版本';
-
-  @override
-  String get postEditLocalVersion => '本地版本';
 
   @override
   String get profileBlogEdit => '編輯日誌';
@@ -10977,9 +10351,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   @override
   String get profileBlogActionOutcomeUnknown =>
       '暫時無法確認操作結果。請返回並重新整理日誌核對，避免重複提交';
-
-  @override
-  String get profileBlogBody => '內文';
 
   @override
   String get profileBlogImageUploadUnknown => '無法確認圖片是否上傳成功，已停止本次上傳。請在網頁相簿中確認';
@@ -11328,9 +10699,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get profileFriendRemovalVerify => '重新整理核對';
-
-  @override
-  String get profileFriendRemoving => '正在刪除…';
 
   @override
   String get forumThreadBadgeClosed => '關閉';

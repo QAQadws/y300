@@ -10,7 +10,7 @@ import 'package:y300/core/media/device_memory_profile.dart';
 ///   （`ImageCache.maximumSizeBytes`），决定“滚回去时图还在不在内存里”。
 /// - `ImageCacheService.pruneToLimit` 管的是磁盘上缓存文件占多少空间。
 ///
-/// 项目此前只配置了后者（见 `AppStorageKeys.imageCacheMaxBytes`），运行时解码
+/// 项目此前只配置了后者（见 `PreferenceKeyNames.imageCacheMaxBytes`），运行时解码
 /// 缓存一直走 Flutter 默认值（约 100MB / 1000 张），是“来回滚动反复重解码”的
 /// 主要根因之一。
 ///

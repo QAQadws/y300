@@ -1,16 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:y300/features/comic/domain/services/comic_detector.dart';
 import 'package:y300/features/comic/domain/services/comic_parser_service.dart';
 import 'package:y300/features/comic/domain/services/comic_post_aggregation_service.dart';
 import 'package:y300/features/comic/domain/services/comic_subject_parser.dart';
 import 'package:y300/features/comic/domain/services/html_comic_parser_service.dart';
-import 'package:y300/features/comic/domain/services/rule_based_comic_detector.dart';
 import 'package:content_title_core/content_title_core.dart';
 import 'package:y300/features/thread/data/providers/forum_image_source_pipeline_provider.dart';
-
-final comicDetectorProvider = Provider<ComicDetector>((ref) {
-  return RuleBasedComicDetector();
-});
 
 final comicParserServiceProvider = Provider<ComicParserService>((ref) {
   return HtmlComicParserService();

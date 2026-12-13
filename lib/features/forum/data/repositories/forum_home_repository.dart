@@ -259,11 +259,6 @@ final forumHomeRepositoryProvider = Provider<ForumHomeRepository>((ref) {
   );
 });
 
-final forumDirectoryRepositoryProvider =
-    Provider<forum.ForumDirectoryRepository>(
-      (ref) => ref.watch(yamiboForumClientProvider).forumDirectory!,
-    );
-
 final _directoryCapabilities = forum.ForumDirectoryReadCapabilities(
   values: forum.DataCapabilitySet<forum.ForumDirectoryCapability>.from(
     supported: const [

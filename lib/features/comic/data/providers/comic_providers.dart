@@ -45,13 +45,6 @@ final comicDuplicateMergeServiceProvider =
       return null;
     });
 
-final comicCoverCacheWriterProvider = Provider<ComicCoverCacheWriter?>((ref) {
-  final repository = ref.watch(comicRepositoryProvider);
-  return repository is ComicCoverCacheWriter
-      ? repository as ComicCoverCacheWriter
-      : null;
-});
-
 final comicReaderEventLoggerProvider = Provider<ComicReaderEventLogger>((ref) {
   return const ComicReaderEventLogger();
 });

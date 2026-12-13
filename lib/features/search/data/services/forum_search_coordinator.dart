@@ -232,11 +232,3 @@ final forumSearchCoordinatorProvider = Provider<ForumSearchCoordinator>((ref) {
   ref.onDispose(scheduler.dispose);
   return scheduler;
 });
-
-final forumSearchQueueStateReaderProvider =
-    Provider<ForumSearchReadQueueStateReader?>((ref) {
-      final coordinator = ref.watch(forumSearchCoordinatorProvider);
-      return coordinator is ForumSearchReadQueueStateReader
-          ? coordinator as ForumSearchReadQueueStateReader
-          : null;
-    });
