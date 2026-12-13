@@ -19,8 +19,8 @@ env:
   PUB_HOSTED_URL: https://pub.flutter-io.cn
 
 jobs:
-  test:
-    name: Analyze and test
+  app:
+    name: Analyze and test app
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -36,37 +36,41 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes libsqlite3-0 libsqlite3-dev
       - name: Install app dependencies
         run: flutter pub get
-      - name: Install protocol package dependencies
-        working-directory: packages/yamibo_forum_client
-        run: dart pub get
-      - name: Install markup package dependencies
-        working-directory: packages/forum_markup_core
-        run: dart pub get
-      - name: Install title package dependencies
-        working-directory: packages/content_title_core
-        run: dart pub get
-      - name: Install geometry package dependencies
-        working-directory: packages/continuous_image_geometry
-        run: dart pub get
-      - name: Install pagination package dependencies
-        working-directory: packages/html_pagination_core
-        run: dart pub get
-      - name: Install renderer package dependencies
-        working-directory: packages/forum_content_renderer
-        run: flutter pub get
-      - name: Install renderer example dependencies
-        working-directory: packages/forum_content_renderer/example
-        run: flutter pub get
+      - name: Verify l10n generation and completeness
+        run: |
+          flutter gen-l10n
+          git diff --exit-code -- lib/l10n/ l10n_untranslated.json
+          python3 -c "import json, sys; data = json.load(open('l10n_untranslated.json', encoding='utf-8')); sys.exit(0 if not data else 1)"
       - name: Analyze app
         run: flutter analyze --no-pub
       - name: Test app
         run: flutter test --no-pub --reporter expanded
+
+  pure_packages:
+    name: Analyze and test pure Dart packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Install protocol package dependencies
+        working-directory: packages/yamibo_forum_client
+        run: dart pub get
       - name: Analyze protocol package
         working-directory: packages/yamibo_forum_client
         run: dart analyze --fatal-infos
       - name: Test protocol package
         working-directory: packages/yamibo_forum_client
         run: dart test --reporter expanded
+      - name: Install markup package dependencies
+        working-directory: packages/forum_markup_core
+        run: dart pub get
       - name: Analyze markup package
         working-directory: packages/forum_markup_core
         run: dart analyze --fatal-infos
@@ -76,6 +80,9 @@ jobs:
       - name: Run markup package example
         working-directory: packages/forum_markup_core
         run: dart run example/basic_markup.dart
+      - name: Install title package dependencies
+        working-directory: packages/content_title_core
+        run: dart pub get
       - name: Analyze title package
         working-directory: packages/content_title_core
         run: dart analyze --fatal-infos
@@ -85,6 +92,9 @@ jobs:
       - name: Run title package example
         working-directory: packages/content_title_core
         run: dart run example/analyze_title.dart
+      - name: Install geometry package dependencies
+        working-directory: packages/continuous_image_geometry
+        run: dart pub get
       - name: Analyze geometry package
         working-directory: packages/continuous_image_geometry
         run: dart analyze --fatal-infos
@@ -94,6 +104,9 @@ jobs:
       - name: Run geometry package example
         working-directory: packages/continuous_image_geometry
         run: dart run example/geometry.dart
+      - name: Install pagination package dependencies
+        working-directory: packages/html_pagination_core
+        run: dart pub get
       - name: Analyze pagination package
         working-directory: packages/html_pagination_core
         run: dart analyze --fatal-infos
@@ -103,6 +116,26 @@ jobs:
       - name: Run pagination package example
         working-directory: packages/html_pagination_core
         run: dart run example/paginate_html.dart
+
+  renderer_package:
+    name: Analyze and test forum_content_renderer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.7'
+          channel: stable
+          cache: true
+      - name: Install renderer package dependencies
+        working-directory: packages/forum_content_renderer
+        run: flutter pub get
+      - name: Install renderer example dependencies
+        working-directory: packages/forum_content_renderer/example
+        run: flutter pub get
       - name: Analyze renderer package
         working-directory: packages/forum_content_renderer
         run: flutter analyze --no-pub
