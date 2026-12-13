@@ -62,7 +62,7 @@ final class ThreadTextResolver {
     if (failure.code == ThreadUiErrorCode.unsupported) {
       return l10n.threadUnsupported;
     }
-    final safe = _detailOrUnknown(l10n, failure.detail ?? failure.message);
+    final safe = _detailOrUnknown(l10n, failure.detail);
     return switch (failure.code) {
       ThreadUiErrorCode.favoriteFailed => l10n.threadFavoriteFailed(safe),
       ThreadUiErrorCode.voteFailed => l10n.threadPollVoteFailed(safe),
@@ -99,7 +99,7 @@ final class ThreadTextResolver {
       return l10n.threadUnsupported;
     }
     if (notice.code == ThreadActionNoticeCode.success) {
-      final detail = _nonEmpty(notice.detail ?? notice.message);
+      final detail = _nonEmpty(notice.detail);
       return switch (notice.action) {
         ThreadActionKind.favorite => detail ?? l10n.threadFavoriteParseQueued,
         ThreadActionKind.vote => detail ?? l10n.threadPollVoteSuccess,
@@ -149,7 +149,6 @@ final class ThreadTextResolver {
       },
       action: notice.action,
       detail: notice.detail,
-      message: notice.message,
     );
     return actionFailure(l10n, failure);
   }

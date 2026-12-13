@@ -136,8 +136,3 @@ Color? parseComposerBbCodeHexColor(String rawColor) {
   }
   return Color(int.parse('ff${normalized.substring(1)}', radix: 16));
 }
-
-@Deprecated('Use normalizeComposerBbCodeHexColor for shared color handling.')
-String? normalizeComposerBackColorHex(String rawColor) {
-  return normalizeComposerBbCodeHexColor(rawColor);
-}

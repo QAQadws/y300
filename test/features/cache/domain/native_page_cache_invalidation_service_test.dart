@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:y300/features/cache/domain/models/document_cache_models.dart';
 import 'package:y300/features/cache/domain/services/native_page_cache_invalidation_service.dart';
@@ -71,26 +72,23 @@ void main() {
     ]);
   });
 
-  test(
-    'invalidateForumDisplay deletes document and snapshot variants by fid prefix',
-    () async {
-      final documents = _RecordingDocumentCacheService();
-      final snapshots = _RecordingParsedSnapshotCacheService();
-      final service = DefaultNativePageCacheInvalidationService(
-        documentCache: documents,
-        snapshotCache: snapshots,
-      );
+  test('invalidateForumDisplay deletes document and snapshot variants by fid prefix', () async {
+    final documents = _RecordingDocumentCacheService();
+    final snapshots = _RecordingParsedSnapshotCacheService();
+    final service = DefaultNativePageCacheInvalidationService(
+      documentCache: documents,
+      snapshotCache: snapshots,
+    );
 
-      await service.invalidateForumDisplay('33');
+    await service.invalidateForumDisplay('33');
 
-      expect(documents.deletedPrefixes, <_OwnerPrefixCall>[
-        const _OwnerPrefixCall(CacheOwnerType.forumDisplay, 'fid=33'),
-      ]);
-      expect(snapshots.deletedPrefixes, <_OwnerPrefixCall>[
-        const _OwnerPrefixCall(CacheOwnerType.forumDisplay, 'fid=33'),
-      ]);
-    },
-  );
+    expect(documents.deletedPrefixes, <_OwnerPrefixCall>[
+      const _OwnerPrefixCall(CacheOwnerType.forumDisplay, 'fid=33'),
+    ]);
+    expect(snapshots.deletedPrefixes, <_OwnerPrefixCall>[
+      const _OwnerPrefixCall(CacheOwnerType.forumDisplay, 'fid=33'),
+    ]);
+  });
 }
 
 class _RecordingDocumentCacheService implements DocumentCacheService {
@@ -131,7 +129,6 @@ class _RecordingDocumentCacheService implements DocumentCacheService {
   Future<StorageUsageSection> calculateUsage() async {
     return const StorageUsageSection(
       bucket: StorageBucket.pageCache,
-      label: '页面缓存',
       bytes: 0,
       clearable: false,
     );
@@ -187,7 +184,6 @@ class _RecordingParsedSnapshotCacheService
   Future<StorageUsageSection> calculateUsage() async {
     return const StorageUsageSection(
       bucket: StorageBucket.pageCache,
-      label: '页面缓存',
       bytes: 0,
       clearable: false,
     );

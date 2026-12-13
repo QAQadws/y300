@@ -270,7 +270,6 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
           code: ForumDisplayFailureCode.loadFailed,
           detail: detail,
         ),
-        errorMessage: detail,
       );
     }
     return ForumDisplayPageState(
@@ -286,7 +285,6 @@ class ForumDisplayController extends AsyncNotifier<ForumDisplayPageState> {
         code: ForumDisplayFailureCode.loadFailed,
         detail: detail,
       ),
-      errorMessage: detail,
     );
   }
 

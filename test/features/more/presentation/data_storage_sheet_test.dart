@@ -445,7 +445,6 @@ void main() {
         sections: const <StorageUsageSection>[
           StorageUsageSection(
             bucket: StorageBucket.imageCache,
-            label: '图片缓存',
             bytes: 1024,
             clearable: true,
           ),
@@ -472,7 +471,6 @@ void main() {
       sections: const <StorageUsageSection>[
         StorageUsageSection(
           bucket: StorageBucket.imageCache,
-          label: '图片缓存',
           bytes: 2048,
           clearable: true,
         ),
@@ -598,7 +596,6 @@ StorageUsageReport _usageReport({
   List<StorageUsageSection> sections = const <StorageUsageSection>[
     StorageUsageSection(
       bucket: StorageBucket.imageCache,
-      label: '图片缓存',
       bytes: 0,
       clearable: true,
     ),

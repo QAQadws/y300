@@ -84,8 +84,6 @@ class ForumHomePageState {
     this.capabilities,
     this.readMetadata,
     this.refreshNotice,
-    @Deprecated('Use refreshNotice and presentation localization instead.')
-    this.refreshHint,
   });
 
   final ForumHomeViewData viewData;
@@ -96,9 +94,6 @@ class ForumHomePageState {
   final DataReadMetadata? readMetadata;
 
   final ForumHomeNotice? refreshNotice;
-
-  @Deprecated('Use refreshNotice and presentation localization instead.')
-  final String? refreshHint;
 
   bool supports(ForumDirectoryCapability capability) {
     return capabilities?.supports(capability) ?? false;
@@ -112,7 +107,6 @@ class ForumHomePageState {
     ForumDirectoryReadCapabilities? capabilities,
     DataReadMetadata? readMetadata,
     ForumHomeNotice? refreshNotice,
-    String? refreshHint,
     bool clearHint = false,
   }) {
     return ForumHomePageState(
@@ -123,7 +117,6 @@ class ForumHomePageState {
       capabilities: capabilities ?? this.capabilities,
       readMetadata: readMetadata ?? this.readMetadata,
       refreshNotice: clearHint ? null : (refreshNotice ?? this.refreshNotice),
-      refreshHint: clearHint ? null : (refreshHint ?? this.refreshHint),
     );
   }
 }

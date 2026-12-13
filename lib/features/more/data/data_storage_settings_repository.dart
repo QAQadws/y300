@@ -33,13 +33,6 @@ class DataStorageSettingsRepositoryImpl
   static const int defaultCacheMaxBytes = 512 * 1024 * 1024;
   static const int maxCacheMaxBytes = 2048 * 1024 * 1024;
 
-  @Deprecated('Use minCacheMaxBytes.')
-  static const int minImageCacheMaxBytes = minCacheMaxBytes;
-  @Deprecated('Use defaultCacheMaxBytes.')
-  static const int defaultImageCacheMaxBytes = defaultCacheMaxBytes;
-  @Deprecated('Use maxCacheMaxBytes.')
-  static const int maxImageCacheMaxBytes = maxCacheMaxBytes;
-
   final StorageLocationRepository _storageLocationRepository;
   final PreferencesStore _preferencesStore;
 

@@ -219,7 +219,6 @@ final class HistoryOpenSuccess extends HistoryOpenResult {
 }
 
 enum HistoryOpenUnavailableCode {
-  legacyMessage,
   targetMissing,
   pageClosed,
   threadExpired,
@@ -230,20 +229,16 @@ enum HistoryOpenUnavailableCode {
 
 final class HistoryOpenUnavailable extends HistoryOpenResult {
   const HistoryOpenUnavailable({
-    this.code = HistoryOpenUnavailableCode.legacyMessage,
+    required this.code,
     this.targetType,
     this.fallbackTid,
     this.detail,
-    @Deprecated('Use code and detail for presentation.') this.message,
   });
 
   final HistoryOpenUnavailableCode code;
   final HistoryTargetType? targetType;
   final String? fallbackTid;
   final String? detail;
-
-  @Deprecated('Use code and detail for presentation.')
-  final String? message;
 }
 
 final class HistoryOpenFailure extends HistoryOpenResult {

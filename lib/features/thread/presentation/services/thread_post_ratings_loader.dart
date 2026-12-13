@@ -71,7 +71,6 @@ final class ThreadPostRatingsLoader {
                   : ThreadUiErrorCode.unknown,
               action: ThreadActionKind.ratings,
               detail: error.message,
-              message: error.message,
             ),
           ),
       });

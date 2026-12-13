@@ -81,10 +81,6 @@ final class ForumTextResolver {
     };
   }
 
-  static String legacyDisplayFailure(AppLocalizations l10n, String? detail) {
-    return l10n.forumDisplayLoadFailed(_detailOrUnknown(l10n, detail));
-  }
-
   static String favoriteActionFailure(AppLocalizations l10n, Object? error) {
     return l10n.forumActionFailed(LocalizedErrorSummary.resolve(l10n, error));
   }

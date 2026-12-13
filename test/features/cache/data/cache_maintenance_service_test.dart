@@ -385,7 +385,6 @@ class _FakeDocumentCacheService implements DocumentCacheService {
   Future<StorageUsageSection> calculateUsage() async {
     return const StorageUsageSection(
       bucket: StorageBucket.pageCache,
-      label: '页面缓存',
       bytes: 0,
       clearable: true,
     );
@@ -443,7 +442,6 @@ class _FakeSnapshotCacheService implements ParsedSnapshotCacheService {
   Future<StorageUsageSection> calculateUsage() async {
     return const StorageUsageSection(
       bucket: StorageBucket.pageCache,
-      label: '页面缓存',
       bytes: 0,
       clearable: true,
     );

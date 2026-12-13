@@ -49,21 +49,6 @@ class DataStorageViewState {
   final bool isUpdating;
   final DataStorageNotice? notice;
 
-  @Deprecated('Use clearableCacheBytes instead.')
-  int get imageCacheUsageBytes => clearableCacheBytes;
-
-  @Deprecated('Use cacheMaxBytes instead.')
-  int get imageCacheMaxBytes => cacheMaxBytes;
-
-  @Deprecated('Use defaultStoragePath instead.')
-  String get defaultDirectory => defaultStoragePath;
-
-  @Deprecated('Use customStoragePath instead.')
-  String? get customDirectory => customStoragePath;
-
-  @Deprecated('Use storagePath instead.')
-  String get effectiveDirectory => storagePath;
-
   DataStorageViewState copyWith({
     int? clearableCacheBytes,
     StorageUsageReport? usageReport,
@@ -210,9 +195,6 @@ class DataStorageController extends AsyncNotifier<DataStorageViewState> {
     );
   }
 
-  @Deprecated('Use clearCache instead.')
-  Future<void> clearImageCache() => clearCache();
-
   Future<void> updateCacheMaxBytes(int bytes) async {
     final current = state.value;
     if (current == null || current.isUpdating) {
@@ -242,11 +224,6 @@ class DataStorageController extends AsyncNotifier<DataStorageViewState> {
         ),
       ),
     );
-  }
-
-  @Deprecated('Use updateCacheMaxBytes instead.')
-  Future<void> updateImageCacheMaxBytes(int bytes) {
-    return updateCacheMaxBytes(bytes);
   }
 
   Future<void> chooseStorageDirectory() async {
@@ -291,11 +268,6 @@ class DataStorageController extends AsyncNotifier<DataStorageViewState> {
     );
   }
 
-  @Deprecated('Use chooseStorageDirectory instead.')
-  Future<void> chooseCustomDirectory() {
-    return chooseStorageDirectory();
-  }
-
   Future<void> restoreDefaultStorageDirectory() async {
     final current = state.value;
     if (current == null || current.isUpdating) {
@@ -319,11 +291,6 @@ class DataStorageController extends AsyncNotifier<DataStorageViewState> {
         ),
       ),
     );
-  }
-
-  @Deprecated('Use restoreDefaultStorageDirectory instead.')
-  Future<void> restoreDefaultDirectory() {
-    return restoreDefaultStorageDirectory();
   }
 
   Future<void> reloadUsage() async {

@@ -36,19 +36,11 @@ enum ThreadActionNoticeCode {
 }
 
 final class ThreadActionFailure {
-  const ThreadActionFailure({
-    required this.code,
-    this.action,
-    this.detail,
-    @Deprecated('Use code and detail for presentation.') this.message,
-  });
+  const ThreadActionFailure({required this.code, this.action, this.detail});
 
   final ThreadUiErrorCode code;
   final ThreadActionKind? action;
   final String? detail;
-
-  @Deprecated('Use code and detail for presentation.')
-  final String? message;
 }
 
 final class ThreadActionNotice {
@@ -58,7 +50,6 @@ final class ThreadActionNotice {
     this.detail,
     this.maxChoices,
     this.commandFailure,
-    @Deprecated('Use code and detail for presentation.') this.message,
   });
 
   final ThreadActionNoticeCode code;
@@ -66,7 +57,4 @@ final class ThreadActionNotice {
   final String? detail;
   final int? maxChoices;
   final DataCommandFailure? commandFailure;
-
-  @Deprecated('Use code and detail for presentation.')
-  final String? message;
 }

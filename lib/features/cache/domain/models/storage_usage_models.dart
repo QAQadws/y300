@@ -104,7 +104,6 @@ class StorageUsageSection {
   const StorageUsageSection({
     required StorageBucket bucket,
     this.labelRef,
-    @Deprecated('Use labelRef instead.') String? label,
     required this.bytes,
     required this.clearable,
     this.slices = const <StorageUsageSlice>[],
@@ -123,7 +122,6 @@ class StorageUsageCategory {
   const StorageUsageCategory({
     required String id,
     this.labelRef,
-    @Deprecated('Use labelRef instead.') String? label,
     required this.bytes,
     required this.clearable,
     required this.protected,
@@ -140,7 +138,6 @@ class StorageUsageSlice {
   const StorageUsageSlice({
     required String id,
     this.labelRef,
-    @Deprecated('Use labelRef instead.') String? label,
     required this.bytes,
     required this.protected,
   }) : id = id;

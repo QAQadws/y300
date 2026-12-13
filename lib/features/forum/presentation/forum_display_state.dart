@@ -37,8 +37,6 @@ class ForumDisplayPageState {
     this.capabilities,
     this.readMetadata,
     this.failure,
-    @Deprecated('Use failure and presentation localization instead.')
-    this.errorMessage,
   });
 
   final String fid;
@@ -67,9 +65,6 @@ class ForumDisplayPageState {
   final DataReadMetadata? readMetadata;
 
   final ForumDisplayFailure? failure;
-
-  @Deprecated('Use failure and presentation localization instead.')
-  final String? errorMessage;
 
   bool supports(ForumDisplayCapability capability) {
     return capabilities?.supports(capability) ?? false;
@@ -105,7 +100,6 @@ class ForumDisplayPageState {
       capabilities: null,
       readMetadata: null,
       failure: null,
-      errorMessage: null,
     );
   }
 
@@ -135,7 +129,6 @@ class ForumDisplayPageState {
     ForumDisplayReadCapabilities? capabilities,
     DataReadMetadata? readMetadata,
     ForumDisplayFailure? failure,
-    String? errorMessage,
     bool clearError = false,
   }) {
     return ForumDisplayPageState(
@@ -164,7 +157,6 @@ class ForumDisplayPageState {
       capabilities: capabilities ?? this.capabilities,
       readMetadata: readMetadata ?? this.readMetadata,
       failure: clearError ? null : (failure ?? this.failure),
-      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }

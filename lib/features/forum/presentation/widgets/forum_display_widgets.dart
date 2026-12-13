@@ -525,22 +525,18 @@ class _ForumDisplayInitialLoadingState
 class ForumDisplayErrorView extends StatelessWidget {
   const ForumDisplayErrorView({
     super.key,
-    this.failure,
-    this.legacyDetail,
+    required this.failure,
     required this.onRetry,
   });
 
-  final ForumDisplayFailure? failure;
-  final String? legacyDetail;
+  final ForumDisplayFailure failure;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final palette = ForumDisplayThemePalette.resolve(Theme.of(context));
-    final message = failure == null
-        ? ForumTextResolver.legacyDisplayFailure(l10n, legacyDetail)
-        : ForumTextResolver.displayFailure(l10n, failure!);
+    final message = ForumTextResolver.displayFailure(l10n, failure);
     return ColoredBox(
       color: palette.background,
       child: Center(

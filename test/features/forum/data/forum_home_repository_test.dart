@@ -234,143 +234,140 @@ void main() {
       );
     });
 
-    test(
-      'real authenticated snapshot publishes with database, auth and WAF pending',
-      () async {
-        SharedPreferences.setMockInitialValues({});
-        final site = Uri.parse('https://bbs.yamibo.com');
-        final cookies = CookieStore();
-        await cookies.saveCookies(site, {'fixture_auth': 'session-10'});
-        final owners = Y300ForumHomeCacheOwnerStore(
-          cookies: cookies,
-          siteUri: site,
-        );
-        await owners.remember(accountId: '10', isCurrent: () => true);
-        sqfliteFfiInit();
-        databaseFactory = databaseFactoryFfi;
-        final db = await AppDatabase.open(databaseName: inMemoryDatabasePath);
-        addTearDown(db.close);
-        forum.ForumDocumentStore documents = Y300ForumDocumentStoreAdapter(
-          LocalDocumentCacheService(Future.value(db)),
-        );
-        forum.ForumSnapshotStore snapshots = Y300ForumSnapshotStoreAdapter(
-          LocalParsedSnapshotCacheService(
-            Future.value(db),
-            homeMirror: ForumHomeSnapshotMirror(),
+    test('real authenticated snapshot publishes with database, auth and WAF pending', () async {
+      SharedPreferences.setMockInitialValues({});
+      final site = Uri.parse('https://bbs.yamibo.com');
+      final cookies = CookieStore();
+      await cookies.saveCookies(site, {'fixture_auth': 'session-10'});
+      final owners = Y300ForumHomeCacheOwnerStore(
+        cookies: cookies,
+        siteUri: site,
+      );
+      await owners.remember(accountId: '10', isCurrent: () => true);
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      final db = await AppDatabase.open(databaseName: inMemoryDatabasePath);
+      addTearDown(db.close);
+      forum.ForumDocumentStore documents = Y300ForumDocumentStoreAdapter(
+        LocalDocumentCacheService(Future.value(db)),
+      );
+      forum.ForumSnapshotStore snapshots = Y300ForumSnapshotStoreAdapter(
+        LocalParsedSnapshotCacheService(
+          Future.value(db),
+          homeMirror: ForumHomeSnapshotMirror(),
+        ),
+      );
+      final network = _HomeNetwork();
+      final identity = YamiboSessionSnapshot(
+        isLoggedIn: true,
+        uid: '10',
+        username: 'fixture',
+        formhash: 'fixture',
+        updatedAt: DateTime.now(),
+        source: 'test',
+      );
+      final previous = Y300ForumSourceRuntime(
+        profile: Y300ForumSourceProfile.parsing,
+        sessions: YamiboSessionStore()..saveExtracted(identity),
+      );
+      addTearDown(previous.dispose);
+      ForumHomeHtmlRepository repository(Y300ForumSourceScope scope) {
+        final client = forum.YamiboForumClientBuilder(
+          config: forum.ForumClientConfig(
+            siteOrigin: site,
+            apiOrigin: Uri.parse('https://api.yamibo.com/mobile/index.php'),
+          ),
+          network: network,
+          documentStore: Y300ScopedForumDocumentStore(
+            documents,
+            scope,
+            homeCacheOwners: owners,
+          ),
+          snapshotStore: Y300ScopedForumSnapshotStore(
+            snapshots,
+            scope,
+            homeCacheOwners: owners,
+          ),
+        ).buildStandardClient();
+        return ForumHomeHtmlRepository(
+          repository: client.forumHome!,
+          directoryRepository: client.forumDirectory!,
+          dimensionResolver: ForumHomeCarouselDimensionResolver(
+            dimensionIndex: _RecordingForumImageDimensionIndex(null),
           ),
         );
-        final network = _HomeNetwork();
-        final identity = YamiboSessionSnapshot(
-          isLoggedIn: true,
-          uid: '10',
-          username: 'fixture',
-          formhash: 'fixture',
-          updatedAt: DateTime.now(),
-          source: 'test',
-        );
-        final previous = Y300ForumSourceRuntime(
-          profile: Y300ForumSourceProfile.parsing,
-          sessions: YamiboSessionStore()..saveExtracted(identity),
-        );
-        addTearDown(previous.dispose);
-        ForumHomeHtmlRepository repository(Y300ForumSourceScope scope) {
-          final client = forum.YamiboForumClientBuilder(
-            config: forum.ForumClientConfig(
-              siteOrigin: site,
-              apiOrigin: Uri.parse('https://api.yamibo.com/mobile/index.php'),
-            ),
-            network: network,
-            documentStore: Y300ScopedForumDocumentStore(
-              documents,
-              scope,
-              homeCacheOwners: owners,
-            ),
-            snapshotStore: Y300ScopedForumSnapshotStore(
-              snapshots,
-              scope,
-              homeCacheOwners: owners,
-            ),
-          ).buildStandardClient();
-          return ForumHomeHtmlRepository(
-            repository: client.forumHome!,
-            directoryRepository: client.forumDirectory!,
-            dimensionResolver: ForumHomeCarouselDimensionResolver(
-              dimensionIndex: _RecordingForumImageDimensionIndex(null),
-            ),
-          );
-        }
+      }
 
-        await repository(previous.current).getForumHomePayload(
-          requestProfileOverride: DocumentRequestProfile.loggedIn,
-        );
-        expect(await db.query(AppDatabase.cachedSnapshotsTable), hasLength(1));
-        expect(await ForumHomeSnapshotMirror().read(), isNotNull);
-        var databaseOpens = 0;
-        final pendingDatabase = Completer<Database>();
-        documents = Y300ForumDocumentStoreAdapter(
-          LocalDocumentCacheService.lazy(() => pendingDatabase.future),
-        );
-        snapshots = Y300ForumSnapshotStoreAdapter(
-          LocalParsedSnapshotCacheService.lazy(() {
-            databaseOpens++;
-            return pendingDatabase.future;
-          }, homeMirror: ForumHomeSnapshotMirror()),
-        );
-        final pending = Completer<void>();
-        network.pending = pending.future;
-        network.homeHtml = _mobileHomeHtml.replaceFirst('今日 5', '今日 9');
-        final auth = _PendingAuthController();
-        final sessions = YamiboSessionStore();
-        final container = ProviderContainer.test(
-          overrides: [
-            yamiboSessionStoreProvider.overrideWithValue(sessions),
-            authSessionControllerProvider.overrideWith(() => auth),
-            forumHomeRequestProfileResolverProvider.overrideWithValue(
-              CookieForumHomeRequestProfileResolver(
-                cookieStore: cookies,
-                siteUri: site,
-              ),
+      await repository(previous.current).getForumHomePayload(
+        requestProfileOverride: DocumentRequestProfile.loggedIn,
+      );
+      expect(await db.query(AppDatabase.cachedSnapshotsTable), hasLength(1));
+      expect(await ForumHomeSnapshotMirror().read(), isNotNull);
+      var databaseOpens = 0;
+      final pendingDatabase = Completer<Database>();
+      documents = Y300ForumDocumentStoreAdapter(
+        LocalDocumentCacheService.lazy(() => pendingDatabase.future),
+      );
+      snapshots = Y300ForumSnapshotStoreAdapter(
+        LocalParsedSnapshotCacheService.lazy(() {
+          databaseOpens++;
+          return pendingDatabase.future;
+        }, homeMirror: ForumHomeSnapshotMirror()),
+      );
+      final pending = Completer<void>();
+      network.pending = pending.future;
+      network.homeHtml = _mobileHomeHtml.replaceFirst('今日 5', '今日 9');
+      final auth = _PendingAuthController();
+      final sessions = YamiboSessionStore();
+      final container = ProviderContainer.test(
+        overrides: [
+          yamiboSessionStoreProvider.overrideWithValue(sessions),
+          authSessionControllerProvider.overrideWith(() => auth),
+          forumHomeRequestProfileResolverProvider.overrideWithValue(
+            CookieForumHomeRequestProfileResolver(
+              cookieStore: cookies,
+              siteUri: site,
             ),
-            forumHomeRepositoryProvider.overrideWith(
-              (ref) => repository(ref.watch(yamiboForumSourceScopeProvider)),
-            ),
-          ],
-        );
-        container.listen(forumHomeControllerProvider, (_, _) {});
-        final cached = await container
-            .read(forumHomeControllerProvider.future)
-            .timeout(const Duration(seconds: 3));
-        expect(cached.requestProfile, DocumentRequestProfile.loggedIn);
-        expect(cached.viewData.sections.last.items.first.todayPosts, 5);
-        expect(cached.isRefreshing, isTrue);
-        expect(databaseOpens, 0);
-        expect(sessions.readCurrent(), isNull);
-        expect(container.read(authSessionControllerProvider).isLoading, isTrue);
-        await Future<void>.delayed(Duration.zero);
-        expect(network.documentRequests, 2);
-        expect(
-          container
-              .read(forumHomeControllerProvider)
-              .requireValue
-              .viewData
-              .sections
-              .last
-              .items
-              .first
-              .todayPosts,
-          5,
-        );
-
-        pending.complete();
-        await Future<void>.delayed(Duration.zero);
-        final refreshed = container
+          ),
+          forumHomeRepositoryProvider.overrideWith(
+            (ref) => repository(ref.watch(yamiboForumSourceScopeProvider)),
+          ),
+        ],
+      );
+      container.listen(forumHomeControllerProvider, (_, _) {});
+      final cached = await container
+          .read(forumHomeControllerProvider.future)
+          .timeout(const Duration(seconds: 3));
+      expect(cached.requestProfile, DocumentRequestProfile.loggedIn);
+      expect(cached.viewData.sections.last.items.first.todayPosts, 5);
+      expect(cached.isRefreshing, isTrue);
+      expect(databaseOpens, 0);
+      expect(sessions.readCurrent(), isNull);
+      expect(container.read(authSessionControllerProvider).isLoading, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(network.documentRequests, 2);
+      expect(
+        container
             .read(forumHomeControllerProvider)
-            .requireValue;
-        expect(refreshed.viewData.sections.last.items.first.todayPosts, 9);
-        expect(refreshed.isRefreshing, isFalse);
-        expect(network.documentRequests, 2);
-      },
-    );
+            .requireValue
+            .viewData
+            .sections
+            .last
+            .items
+            .first
+            .todayPosts,
+        5,
+      );
+
+      pending.complete();
+      await Future<void>.delayed(Duration.zero);
+      final refreshed = container
+          .read(forumHomeControllerProvider)
+          .requireValue;
+      expect(refreshed.viewData.sections.last.items.first.todayPosts, 9);
+      expect(refreshed.isRefreshing, isFalse);
+      expect(network.documentRequests, 2);
+    });
   });
 }
 
@@ -536,7 +533,6 @@ final class _MemoryDocumentCacheService implements DocumentCacheService {
   Future<StorageUsageSection> calculateUsage() async =>
       const StorageUsageSection(
         bucket: StorageBucket.pageCache,
-        label: 'page cache',
         bytes: 0,
         clearable: false,
       );
@@ -600,7 +596,6 @@ final class _MemorySnapshotCacheService implements ParsedSnapshotCacheService {
   Future<StorageUsageSection> calculateUsage() async =>
       const StorageUsageSection(
         bucket: StorageBucket.pageCache,
-        label: 'page cache',
         bytes: 0,
         clearable: false,
       );

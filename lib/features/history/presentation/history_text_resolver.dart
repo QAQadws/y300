@@ -58,8 +58,6 @@ final class HistoryTextResolver {
       HistoryOpenUnavailableCode.nativeUnavailable =>
         l10n.historyNativeUnavailable,
       HistoryOpenUnavailableCode.loginRequired => l10n.historyLoginRequired,
-      HistoryOpenUnavailableCode.legacyMessage =>
-        _nonEmpty(result.message) ?? l10n.historyTargetInvalid,
     };
   }
 
@@ -80,10 +78,5 @@ final class HistoryTextResolver {
     return redacted.length <= 160
         ? redacted
         : '${redacted.substring(0, 157)}...';
-  }
-
-  static String? _nonEmpty(String? value) {
-    final normalized = value?.trim();
-    return normalized == null || normalized.isEmpty ? null : normalized;
   }
 }

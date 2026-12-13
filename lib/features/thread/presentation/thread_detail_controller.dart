@@ -261,7 +261,6 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
                   ? ThreadUiErrorCode.loginRequired
                   : ThreadUiErrorCode.pageLoadFailed,
               detail: failure.diagnosticMessage,
-              message: failure.diagnosticMessage,
             ),
           ),
         );
@@ -930,7 +929,6 @@ class ThreadDetailController extends AsyncNotifier<ThreadDetailPageState> {
                     ? ThreadUiErrorCode.loadFailed
                     : ThreadUiErrorCode.pageLoadFailed)),
       detail: failure.diagnosticMessage,
-      message: failure.diagnosticMessage,
     );
     // Keep the visible posts on transport failures; auth/business
     // denials still fail closed to the error state.

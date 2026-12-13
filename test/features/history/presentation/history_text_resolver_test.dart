@@ -122,13 +122,6 @@ void main() {
       ),
       zhTw.historyThreadExpired,
     );
-    expect(
-      HistoryTextResolver.unavailableMessage(
-        zh,
-        const HistoryOpenUnavailable(message: 'legacy detail'),
-      ),
-      'legacy detail',
-    );
   });
 
   test('redacts and bounds error summaries', () {

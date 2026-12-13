@@ -161,8 +161,7 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
                   !asyncState.isLoading &&
                   !asyncState.hasError &&
                   asyncState.hasValue &&
-                  state.failure == null &&
-                  state.errorMessage == null,
+                  state.failure == null,
             ),
           ),
         ),
@@ -195,9 +194,7 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
         isLoading: asyncState.isLoading && state.threads.isEmpty,
         hasContent:
             state.threads.isNotEmpty ||
-            (!asyncState.isLoading &&
-                state.failure == null &&
-                state.errorMessage == null),
+            (!asyncState.isLoading && state.failure == null),
         preferFadeIn: switch (state.readMetadata?.origin) {
           DataReadOrigin.network ||
           DataReadOrigin.cachedDocumentFallback ||
@@ -207,12 +204,11 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
         fastReadThreshold: const Duration(milliseconds: 150),
         child: (asyncState.isLoading && state.threads.isEmpty)
             ? const ForumDisplayInitialLoading()
-            : (state.failure != null || state.errorMessage != null) &&
+            : state.failure != null &&
                   state.threads.isEmpty &&
                   state.capabilities == null
             ? ForumDisplayErrorView(
-                failure: state.failure,
-                legacyDetail: state.errorMessage,
+                failure: state.failure!,
                 onRetry: () => controller.refresh(forceNetwork: true),
               )
             : ForumPullToRefresh(
@@ -448,9 +444,7 @@ class _ForumDisplayPageState extends ConsumerState<ForumDisplayPage> {
       return;
     }
     final nextState = ref.read(forumDisplayControllerProvider(args)).value;
-    if (nextState == null ||
-        nextState.failure != null ||
-        nextState.errorMessage != null) {
+    if (nextState == null || nextState.failure != null) {
       return;
     }
     if (previousState != null &&

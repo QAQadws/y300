@@ -314,9 +314,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   ) {
     final fallbackTid = _normalizeTid(unavailable.fallbackTid);
     final l10n = AppLocalizations.of(context);
-    final detail = unavailable.code == HistoryOpenUnavailableCode.legacyMessage
-        ? null
-        : HistoryTextResolver.safeErrorSummary(unavailable.detail);
+    final detail = HistoryTextResolver.safeErrorSummary(unavailable.detail);
     final message = HistoryTextResolver.unavailableMessage(l10n, unavailable);
     final messenger = ScaffoldMessenger.of(context);
     messenger

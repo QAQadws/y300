@@ -28,13 +28,11 @@ void main() {
       sections: const <StorageUsageSection>[
         StorageUsageSection(
           bucket: StorageBucket.imageCache,
-          label: '图片缓存',
           bytes: 1024,
           clearable: true,
           categories: <StorageUsageCategory>[
             StorageUsageCategory(
               id: 'clearable',
-              label: '可清缓存',
               bytes: 1024,
               clearable: true,
               protected: false,
@@ -43,7 +41,6 @@ void main() {
           slices: <StorageUsageSlice>[
             StorageUsageSlice(
               id: 'image:thread',
-              label: '帖子图片',
               bytes: 1024,
               protected: false,
             ),
@@ -58,9 +55,9 @@ void main() {
     expect(result.path, contains('cache-diagnostics-'));
     final file = io.File(result.path);
     expect(await file.exists(), isTrue);
-    final payload =
-        jsonDecode(await file.readAsString(encoding: utf8))
-            as Map<String, dynamic>;
+    final payload = jsonDecode(
+      await file.readAsString(encoding: utf8),
+    ) as Map<String, dynamic>;
     expect(payload['totalBytes'], 1024);
     final sections = payload['sections'] as List<dynamic>;
     final section = sections.single as Map<String, dynamic>;
