@@ -577,6 +577,7 @@ final class _NovelReaderHtmlPaginationMeasureSession
       buildAsync: false,
       enableCaching: false,
       blockSpacingMode: blockSpacingMode,
+      horizontalCodeScroll: false,
     );
   }
 

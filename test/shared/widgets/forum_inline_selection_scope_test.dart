@@ -1240,6 +1240,213 @@ void main() {
       platform: platform,
     );
   }
+  _testForPlatform(
+    'Discuz multi-line code blocks exclude line numbers from selection and stay continuous when dragging across adjacent code blocks',
+    (tester) async {
+      final harnessKey = GlobalKey<_InlineHarnessState>();
+      final writer = _ControlledWriter();
+      const html = '''
+<div class="blockcode"><div id="code_KaB"><ol><li>[hide]用这个格式包裹你想隐藏的内容[/hide]</ol></div><em onclick="copycode(getID('code_KaB'));">复制代码</em></div><div class="blockcode"><div id="code_E58"><ol><li>[hide]<br />
+<li>电脑版也可以点击右上角第二行第二列的锁<br />
+<li>[/hide]</ol></div><em onclick="copycode(getID('code_E58'));">复制代码</em></div>
+''';
+
+      tester.view.physicalSize = const Size(600, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      const preparer = DefaultForumHtmlRenderPreparer();
+      final theme = const ForumHtmlRenderThemeFactory().fromNativeTheme(
+        theme: ThemeData.light(),
+      );
+      final prepared = preparer.prepare(
+        html: html,
+        preferences: ForumHtmlReaderPreferences.defaults(),
+        theme: theme,
+        sourceId: 'inline-code-block-test',
+        threadId: '100',
+        imageCacheOwnerId: '100',
+      );
+
+      await tester.pumpWidget(
+        LocalizedTestApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: _InlineHarness(
+                key: harnessKey,
+                writer: writer,
+                child: ForumHtmlRenderer(
+                  key: _bodyKey,
+                  preparedDocument: prepared,
+                  sourceId: 'inline-code-block-test',
+                  theme: theme,
+                  options: const ForumHtmlRenderOptions(
+                    fontScale: 1,
+                    lineHeightScale: 1.5,
+                    paragraphSpacing: 12,
+                    preserveAuthorFontSize: true,
+                    preserveAuthorFontFamily: true,
+                  ),
+                  labels: const ForumHtmlCollapseLabels(
+                    fallbackTitle: 'Collapse',
+                    expandedSemanticsLabel: 'Expanded',
+                    collapsedSemanticsLabel: 'Collapsed',
+                  ),
+                  buildAsync: false,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final block1Paragraph = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(_bodyKey),
+              matching: find.byType(RichText),
+            ),
+          )
+          .firstWhere((p) => p.text.toPlainText().contains('用这个格式包裹你想隐藏的内容'));
+
+      // Verify Discuz trailing `<br />\n` inside `<li>` does not inflate height
+      // into extra blank lines.
+      final line1Paragraph = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(_bodyKey),
+              matching: find.byType(RichText),
+            ),
+          )
+          .firstWhere((p) => p.text.toPlainText() == '[hide]');
+      expect(line1Paragraph.text.toPlainText(), '[hide]');
+
+      // Enter inline selection on block 1.
+      final block1Center = block1Paragraph.localToGlobal(
+        block1Paragraph.size.center(Offset.zero),
+      );
+      harnessKey.currentState!.setActive(
+        true,
+        initialPosition: block1Center,
+        session: Object(),
+      );
+      await tester.pumpAndSettle();
+      expect(_selectedText(tester), '[hide]用这个格式包裹你想隐藏的内容[/hide]');
+
+      // Drag the real end selection handle down into line 3 of block 2.
+      final activeLine3Paragraph = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(_bodyKey),
+              matching: find.byType(RichText),
+            ),
+          )
+          .firstWhere((p) => p.text.toPlainText().trim() == '[/hide]');
+      final rootContainer = tester.widget<SelectionContainer>(
+        find
+            .descendant(
+              of: find.byType(SelectionArea),
+              matching: find.byType(SelectionContainer),
+            )
+            .first,
+      );
+      final endPoint = rootContainer.delegate!.value.endSelectionPoint!;
+      final regionBox = tester.renderObject<RenderBox>(
+        find.byType(SelectableRegion),
+      );
+      final endHandleStart =
+          regionBox.localToGlobal(endPoint.localPosition) + const Offset(4, 10);
+      final line3End = activeLine3Paragraph.localToGlobal(
+        Offset(
+          activeLine3Paragraph.size.width + 4,
+          activeLine3Paragraph.size.height + 10,
+        ),
+      );
+      final gesture = await tester.startGesture(endHandleStart);
+      await tester.pump(const Duration(milliseconds: 50));
+      await gesture.moveTo(line3End);
+      await tester.pump(const Duration(milliseconds: 50));
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        _selectedText(tester),
+        '[hide]用这个格式包裹你想隐藏的内容[/hide][hide]电脑版也可以点击右上角第二行第二列的锁[/hide]',
+      );
+
+      _copyItem(tester).onPressed!();
+      await tester.pump();
+      expect(writer.writes, hasLength(1));
+      final copied = writer.writes.single;
+      expect(copied, contains('[hide]用这个格式包裹你想隐藏的内容[/hide]'));
+      expect(copied, contains('[hide]\n电脑版也可以点击右上角第二行第二列的锁\n[/hide]'));
+      expect(copied, isNot(contains('1.')));
+      expect(copied, isNot(contains('2.')));
+      expect(copied, isNot(contains('3.')));
+      writer.completions.single.complete();
+      await tester.pumpAndSettle();
+
+      // Now test the reverse direction: start on line 3 (`[/hide]`) and drag
+      // the start handle UP to block 1!
+      final line3ParagraphBeforeReverse = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(_bodyKey),
+              matching: find.byType(RichText),
+            ),
+          )
+          .firstWhere((p) => p.text.toPlainText().trim() == '[/hide]');
+      harnessKey.currentState!.setActive(
+        true,
+        initialPosition: line3ParagraphBeforeReverse.localToGlobal(
+          line3ParagraphBeforeReverse.size.center(Offset.zero),
+        ),
+        session: Object(),
+      );
+      await tester.pumpAndSettle();
+      expect(_selectedText(tester), '[/hide]');
+
+      final activeBlock1ForReverse = tester
+          .renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(_bodyKey),
+              matching: find.byType(RichText),
+            ),
+          )
+          .firstWhere((p) => p.text.toPlainText().contains('用这个格式包裹你想隐藏的内容'));
+      final rootContainer2 = tester.widget<SelectionContainer>(
+        find
+            .descendant(
+              of: find.byType(SelectionArea),
+              matching: find.byType(SelectionContainer),
+            )
+            .first,
+      );
+      final startPoint = rootContainer2.delegate!.value.startSelectionPoint!;
+      final regionBox2 = tester.renderObject<RenderBox>(
+        find.byType(SelectableRegion),
+      );
+      final startHandlePos =
+          regionBox2.localToGlobal(startPoint.localPosition) +
+          const Offset(-4, 10);
+      final block1StartTarget = activeBlock1ForReverse.localToGlobal(
+        Offset(-4, activeBlock1ForReverse.size.height + 10),
+      );
+      final reverseGesture = await tester.startGesture(startHandlePos);
+      await tester.pump(const Duration(milliseconds: 50));
+      await reverseGesture.moveTo(block1StartTarget);
+      await tester.pump(const Duration(milliseconds: 50));
+      await reverseGesture.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        _selectedText(tester),
+        '[hide]用这个格式包裹你想隐藏的内容[/hide][hide]电脑版也可以点击右上角第二行第二列的锁[/hide]',
+      );
+    },
+  );
 }
 
 void _testForPlatform(

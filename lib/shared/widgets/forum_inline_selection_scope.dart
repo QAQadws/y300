@@ -763,6 +763,7 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
 
   SelectionGeometry? _initialSelectionGeometry;
   Offset? _pendingInitialOffset;
+  final Set<Selectable> _paragraphSeededSelectables = <Selectable>{};
 
   void armInitialSelection(Offset globalPosition) {
     _pendingInitialOffset = globalPosition;
@@ -770,6 +771,87 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
 
   void clearInitialSelection() {
     _pendingInitialOffset = null;
+  }
+
+  @override
+  void remove(Selectable selectable) {
+    _paragraphSeededSelectables.remove(selectable);
+    super.remove(selectable);
+  }
+
+  @override
+  SelectionResult handleClearSelection(ClearSelectionEvent event) {
+    _paragraphSeededSelectables.clear();
+    return super.handleClearSelection(event);
+  }
+
+  @override
+  SelectionResult handleSelectWord(SelectWordSelectionEvent event) {
+    _paragraphSeededSelectables.clear();
+    return super.handleSelectWord(event);
+  }
+
+  @override
+  SelectionResult handleSelectParagraph(SelectParagraphSelectionEvent event) {
+    _paragraphSeededSelectables.clear();
+    final result = super.handleSelectParagraph(event);
+    _recordParagraphSeededSelectables();
+    return result;
+  }
+
+  @override
+  SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    // Flutter's _ScrollableSelectionContainerDelegate (used by nested
+    // SingleChildScrollView code blocks) does not override
+    // handleSelectParagraph to seed its opposite drag anchor. Seed that anchor
+    // from the existing selection geometry before the first edge drag so
+    // dragging across a scrollable code block never leaves unselected gaps.
+    final isEnd = event.type == SelectionEventType.endEdgeUpdate;
+    final oppositeIndex = isEnd
+        ? currentSelectionStartIndex
+        : currentSelectionEndIndex;
+    if (oppositeIndex >= 0 && oppositeIndex < selectables.length) {
+      final oppositeChild = selectables[oppositeIndex];
+      if (_paragraphSeededSelectables.remove(oppositeChild) &&
+          oppositeChild.value.hasSelection) {
+        final anchorPoint = isEnd
+            ? oppositeChild.value.startSelectionPoint
+            : oppositeChild.value.endSelectionPoint;
+        if (anchorPoint != null) {
+          final localEdge =
+              anchorPoint.localPosition +
+              Offset(0, -anchorPoint.lineHeight / 2);
+          final globalEdge = MatrixUtils.transformPoint(
+            oppositeChild.getTransformTo(null),
+            localEdge,
+          );
+          updateLastSelectionEdgeLocation(
+            globalSelectionEdgeLocation: globalEdge,
+            forEnd: !isEnd,
+          );
+          oppositeChild.dispatchSelectionEvent(
+            isEnd
+                ? SelectionEdgeUpdateEvent.forStart(globalPosition: globalEdge)
+                : SelectionEdgeUpdateEvent.forEnd(globalPosition: globalEdge),
+          );
+        }
+      }
+    }
+    return super.handleSelectionEdgeUpdate(event);
+  }
+
+  void _recordParagraphSeededSelectables() {
+    if (currentSelectionStartIndex == -1 || currentSelectionEndIndex == -1) {
+      return;
+    }
+    final start = math.min(
+      currentSelectionStartIndex,
+      currentSelectionEndIndex,
+    );
+    final end = math.max(currentSelectionStartIndex, currentSelectionEndIndex);
+    for (var i = start; i <= end && i < selectables.length; i++) {
+      _paragraphSeededSelectables.add(selectables[i]);
+    }
   }
 
   @override
@@ -782,6 +864,7 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
   SelectionResult handleSelectAll(SelectAllSelectionEvent event) {
     final initialOffset = _pendingInitialOffset;
     if (initialOffset == null) {
+      _paragraphSeededSelectables.clear();
       return super.handleSelectAll(event);
     }
     _pendingInitialOffset = null;
@@ -885,6 +968,7 @@ final class _InlineSelectionDelegate extends StaticSelectionContainerDelegate {
 
   @override
   void dispose() {
+    _paragraphSeededSelectables.clear();
     _pendingInitialOffset = null;
     _initialSelectionGeometry = null;
     super.dispose();

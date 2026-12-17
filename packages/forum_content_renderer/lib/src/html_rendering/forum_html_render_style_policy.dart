@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:html/dom.dart' as html_dom;
@@ -5,6 +7,7 @@ import '../helpers/discuz_font_size_policy.dart';
 import '../models/forum_html_content_layout.dart';
 import '../models/forum_html_render_options.dart';
 import 'theme/css_inline_style_declarations.dart';
+import 'theme/forum_html_code_block_surface.dart';
 import 'theme/forum_html_hidden_block_surface.dart';
 import 'theme/forum_html_theme_context.dart';
 
@@ -41,6 +44,7 @@ class ForumHtmlRenderStylePolicy {
   StylesMap? customStylesFor(html_dom.Element element) {
     final styles = _elementStyles(element);
     if (contentLayout != ForumHtmlContentLayout.compact ||
+        styles?['display'] == 'none' ||
         isForumCollapseElement(element) ||
         isForumCollapseGatherElement(element)) {
       return styles;
@@ -56,7 +60,8 @@ class ForumHtmlRenderStylePolicy {
 
   StylesMap? _elementStyles(html_dom.Element element) {
     if (isForumCollapseElement(element) ||
-        isForumCollapseGatherElement(element)) {
+        isForumCollapseGatherElement(element) ||
+        _isDiscuzCodeCopyControl(element)) {
       return {'display': 'none'};
     }
     if (_isHiddenNoticeSurface(element)) {
@@ -89,6 +94,44 @@ class ForumHtmlRenderStylePolicy {
         'color': _toCssHex(ForumHtmlHiddenBlockSurface.showHideTitle(theme)),
       };
     }
+    if (_isCodeBlockContainer(element)) {
+      return {
+        'background-color': _toCssHex(ForumHtmlCodeBlockSurface.block(theme)),
+        'color': _toCssHex(theme.codeForeground),
+        'border-radius': '10px',
+        'padding': '10px 12px',
+        'margin': _codeBlockMargin(element),
+        'font-family': 'monospace',
+        'font-size': '0.85em',
+        'line-height': '1.5',
+        'text-align': 'start',
+        if (!_hasStructuredCodeChildren(element)) ...const {
+          // fwfh parses `pre` (not `pre-wrap`) to preserve indentation/newlines;
+          // RichText stays softWrap=true so paged mode still wraps cleanly.
+          'white-space': 'pre',
+          'overflow-wrap': 'anywhere',
+        },
+      };
+    }
+    if (_hasCodeBlockAncestor(element)) {
+      final descendantStyles = _codeDescendantStyles(element);
+      if (descendantStyles != null) {
+        return descendantStyles;
+      }
+    }
+    if (_isInlineCode(element)) {
+      // Omit inline padding/border-radius: fwfh injects WidgetSpans for inline
+      // padding outside the text fill, while ForumHtmlInlineBackground already
+      // paints rounded pills for inline background spans without breaking text.
+      return {
+        'background-color': _toCssHex(ForumHtmlCodeBlockSurface.inline(theme)),
+        'color': _toCssHex(theme.codeForeground),
+        'font-family': 'monospace',
+        'font-size': '0.88em',
+        'white-space': 'pre',
+        'overflow-wrap': 'anywhere',
+      };
+    }
     if (_isQuoteSurface(element)) {
       return {
         'background-color': _toCssHex(theme.quoteSurface),
@@ -101,15 +144,6 @@ class ForumHtmlRenderStylePolicy {
     }
     if (_isQuoteBodyInsideSurface(element)) {
       return {'margin': '0'};
-    }
-    if (_isCodeLike(element)) {
-      return {
-        'background-color': _toCssHex(theme.codeSurface),
-        'color': _toCssHex(theme.codeForeground),
-        'font-family': 'monospace',
-        'white-space': 'pre-wrap',
-        'overflow-wrap': 'anywhere',
-      };
     }
     if (_isTable(element)) {
       return {
@@ -149,6 +183,37 @@ class ForumHtmlRenderStylePolicy {
       return '0 0 ${spacing}px 0';
     }
     return '0 0 ${spacing}px';
+  }
+
+  String _codeBlockMargin(html_dom.Element element) {
+    final vertical = options.paragraphSpacing <= 0
+        ? 0.0
+        : (options.paragraphSpacing * 2 / 3).roundToDouble().clamp(6.0, 12.0);
+    final top = _isAtContentStart(element) ? 0.0 : vertical;
+    final trimEnd =
+        contentLayout == ForumHtmlContentLayout.compact &&
+        !hasTrailingContent &&
+        _isAtContentEnd(element);
+    final bottom = trimEnd ? 0.0 : vertical;
+    if (contentLayout == ForumHtmlContentLayout.compact) {
+      return '${top}px 0 ${bottom}px 0';
+    }
+    return '${top}px 0 ${bottom}px';
+  }
+
+  bool _isAtContentStart(html_dom.Element element) {
+    html_dom.Node node = element;
+    while (node.parentNode != null) {
+      for (final sibling in node.parentNode!.nodes) {
+        if (identical(sibling, node)) break;
+        if (sibling is html_dom.Element ||
+            sibling is html_dom.Text && sibling.data.trim().isNotEmpty) {
+          return false;
+        }
+      }
+      node = node.parentNode!;
+    }
+    return true;
   }
 
   bool _isAtContentEnd(html_dom.Element element) {
@@ -277,6 +342,9 @@ class ForumHtmlRenderStylePolicy {
   }
 
   bool _isQuoteSurface(html_dom.Element element) {
+    if (_hasCodeBlockAncestor(element) || _isCodeBlockElement(element)) {
+      return false;
+    }
     if (element.classes.contains('quote')) {
       return true;
     }
@@ -305,11 +373,160 @@ class ForumHtmlRenderStylePolicy {
     return '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
-  bool _isCodeLike(html_dom.Element element) {
+  bool _isCodeBlockElement(html_dom.Element element) =>
+      ForumHtmlCodeBlockSurface.isCodeBlockElement(element);
+
+  bool _isCodeBlockContainer(html_dom.Element element) {
+    return _isCodeBlockElement(element) && !_hasCodeBlockAncestor(element);
+  }
+
+  bool _hasCodeBlockAncestor(html_dom.Element element) =>
+      ForumHtmlCodeBlockSurface.hasCodeBlockAncestor(element);
+
+  bool _isInlineCode(html_dom.Element element) {
+    return element.localName?.toLowerCase() == 'code' &&
+        !_hasCodeBlockAncestor(element);
+  }
+
+  bool _hasStructuredCodeChildren(html_dom.Element element) {
+    if (element.localName?.toLowerCase() == 'pre') {
+      return false;
+    }
+    const structuredTags = <String>{
+      'div',
+      'section',
+      'ol',
+      'ul',
+      'pre',
+      'blockquote',
+    };
+    final hasStructuredChild = element.children.any(
+      (child) => structuredTags.contains(child.localName?.toLowerCase()),
+    );
+    if (!hasStructuredChild) {
+      return false;
+    }
+    final hasDirectText = element.nodes.whereType<html_dom.Text>().any(
+      (node) => node.data.trim().isNotEmpty,
+    );
+    return !hasDirectText;
+  }
+
+  bool _isDiscuzCodeCopyControl(html_dom.Element element) {
+    if (element.localName?.toLowerCase() != 'em' ||
+        !_hasCodeBlockAncestor(element)) {
+      return false;
+    }
+    final onclick = element.attributes['onclick']?.toLowerCase() ?? '';
+    if (onclick.contains('copycode')) {
+      return true;
+    }
+    final parent = element.parent;
+    if (parent == null || !_isCodeBlockElement(parent)) {
+      return false;
+    }
+    final normalizedText = element.text
+        .trim()
+        .replaceAll(RegExp(r'^\[+|\]+$'), '')
+        .trim()
+        .toLowerCase();
+    return normalizedText == '复制代码' ||
+        normalizedText == '複製代碼' ||
+        normalizedText == 'copy code';
+  }
+
+  StylesMap? _codeDescendantStyles(html_dom.Element element) {
     final tagName = element.localName?.toLowerCase();
-    return tagName == 'pre' ||
-        tagName == 'code' ||
-        element.classes.contains('blockcode');
+    switch (tagName) {
+      case 'ol':
+        final lineCount = element.children
+            .where((child) => child.localName?.toLowerCase() == 'li')
+            .length;
+        final explicitStart = int.tryParse(
+          element.attributes['start']?.trim() ?? '',
+        );
+        final isReversed = element.attributes.containsKey('reversed');
+        if (lineCount <= 1 && explicitStart == null && !isReversed) {
+          return const {
+            'margin': '0',
+            'list-style-type': 'none',
+            'padding-inline-start': '0',
+          };
+        }
+        final start = explicitStart ?? (isReversed ? lineCount : 1);
+        final end = lineCount <= 0
+            ? start
+            : isReversed
+            ? start - (lineCount - 1)
+            : start + (lineCount - 1);
+        final maxChars = math.max(
+          start.toString().length,
+          end.toString().length,
+        );
+        final paddingInlineStart = switch (maxChars) {
+          <= 1 => '2.0em',
+          2 => '2.7em',
+          3 => '3.4em',
+          _ => '4.2em',
+        };
+        return {'margin': '0', 'padding-inline-start': paddingInlineStart};
+      case 'ul':
+        return const {'margin': '0', 'padding-inline-start': '1.6em'};
+      case 'li':
+      case 'blockquote':
+      case 'pre':
+        return const {
+          'margin': '0',
+          'white-space': 'pre',
+          'overflow-wrap': 'anywhere',
+        };
+      case 'br':
+        if (_isTrailingBreakInCodeListItem(element)) {
+          return const {'display': 'none'};
+        }
+        return null;
+      case 'code':
+        return const {
+          'font-family': 'monospace',
+          'white-space': 'pre',
+          'overflow-wrap': 'anywhere',
+        };
+      case 'div':
+      case 'p':
+      case 'section':
+        if (_hasStructuredCodeChildren(element)) {
+          return const {'margin': '0'};
+        }
+        return const {
+          'margin': '0',
+          'white-space': 'pre',
+          'overflow-wrap': 'anywhere',
+        };
+      default:
+        return null;
+    }
+  }
+
+  bool _isTrailingBreakInCodeListItem(html_dom.Element element) {
+    final parent = element.parent;
+    if (parent == null || parent.localName?.toLowerCase() != 'li') {
+      return false;
+    }
+    final siblings = parent.nodes;
+    final index = siblings.indexOf(element);
+    if (index < 0) {
+      return false;
+    }
+    for (var i = index + 1; i < siblings.length; i++) {
+      final sibling = siblings[i];
+      if (sibling is html_dom.Element) {
+        return false;
+      }
+      if (sibling is html_dom.Text && sibling.data.trim().isNotEmpty) {
+        return false;
+      }
+    }
+    return true;
   }
 
   bool _isTable(html_dom.Element element) {

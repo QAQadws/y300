@@ -47,6 +47,7 @@ class ForumHtmlRenderer extends StatefulWidget {
     this.linkBaseUri,
     this.contentLayout = ForumHtmlContentLayout.document,
     this.hasTrailingContent = false,
+    this.horizontalCodeScroll = true,
     this.blockDecorator,
   });
 
@@ -82,6 +83,11 @@ class ForumHtmlRenderer extends StatefulWidget {
 
   /// True for a display fragment before the logical body's final content edge.
   final bool hasTrailingContent;
+
+  /// Allows code blocks (`.blockcode`, `<pre>`) to scroll horizontally inside
+  /// their card instead of wrapping mid-token. Disable in horizontal paged
+  /// readers so code blocks wrap cleanly without competing with page swipes.
+  final bool horizontalCodeScroll;
   final ForumHtmlBlockDecorator? blockDecorator;
 
   @override
@@ -116,6 +122,7 @@ class _ForumHtmlRendererState extends State<ForumHtmlRenderer> {
     widget.enableCaching,
     widget.blockSpacingMode,
     widget.contentLayout,
+    widget.horizontalCodeScroll,
     widget.linkBaseUri,
   ), widget.collapseExpansion);
   VoidCallback? _onReady;
@@ -215,6 +222,7 @@ class _ForumHtmlRendererState extends State<ForumHtmlRenderer> {
         widget.blockSpacingMode,
         widget.contentLayout,
         widget.hasTrailingContent,
+        widget.horizontalCodeScroll,
         widget.linkBaseUri,
         widget.buildAsync,
         widget.enableCaching,
@@ -246,6 +254,7 @@ class _ForumHtmlRendererState extends State<ForumHtmlRenderer> {
             bodyPresentationFor: () =>
                 widget.bodyPresentation ?? _inlineLayoutPresentation,
             hasTrailingContentFor: () => widget.hasTrailingContent,
+            horizontalCodeScrollFor: () => widget.horizontalCodeScroll,
             textAlignFor: () => widget.textAlign,
             onBodyBuilt: () => _onReady?.call(),
             onTapImageRequest: (request) {
@@ -270,6 +279,7 @@ class _ForumHtmlRendererState extends State<ForumHtmlRenderer> {
             widget.blockSpacingMode,
             widget.contentLayout,
             widget.hasTrailingContent,
+            widget.horizontalCodeScroll,
             widget.linkBaseUri,
             widget.blockDecorator != null,
           ],
@@ -304,6 +314,7 @@ class _ForumHtmlRendererState extends State<ForumHtmlRenderer> {
       widget.blockSpacingMode,
       widget.contentLayout,
       widget.hasTrailingContent,
+      widget.horizontalCodeScroll,
       widget.linkBaseUri,
     );
     return ForumHtmlBodyLayout(
@@ -381,6 +392,7 @@ class _ForumHtmlRendererState extends State<ForumHtmlRenderer> {
                   sourceId: sourceId,
                   blockSpacingMode: widget.blockSpacingMode,
                   contentLayout: widget.contentLayout,
+                  horizontalCodeScroll: widget.horizontalCodeScroll,
                   linkBaseUri: widget.linkBaseUri,
                 ),
               ),

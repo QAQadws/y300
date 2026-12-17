@@ -141,7 +141,7 @@ void main() {
     for (final selector in ['pre', 'code', '.blockcode']) {
       final styles = policy.customStylesFor(fragment.querySelector(selector)!);
       expect(styles, containsPair('font-family', 'monospace'));
-      expect(styles, containsPair('white-space', 'pre-wrap'));
+      expect(styles, containsPair('white-space', 'pre'));
       expect(styles, containsPair('overflow-wrap', 'anywhere'));
     }
   });
@@ -441,6 +441,441 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(tappedUrls, isEmpty);
+    },
+  );
+
+  test(
+    'styles Discuz blockcode, pre, and inline code as borderless tonal surfaces and normalizes Discuz children',
+    () {
+      final options = renderTestOptions.copyWith(paragraphSpacing: 16);
+      final lightPolicy = _policy(options);
+      const darkTheme = ForumHtmlThemeContext(
+        brightness: ForumHtmlBrightness.dark,
+        surface: Color(0xFF19222D),
+        foreground: Color(0xFFEAF0F7),
+        link: Color(0xFFAFC8E6),
+        quoteSurface: Color(0xFF1D2733),
+        quoteForeground: Color(0xFFEAF0F7),
+        codeSurface: Color(0xFF19222D),
+        codeForeground: Color(0xFFEAF0F7),
+      );
+      final darkPolicy = ForumHtmlRenderStylePolicy(options, theme: darkTheme);
+      final multiItems = List<String>.generate(
+        12,
+        (i) => '<li>line ${i + 1}</li>',
+      ).join();
+      final hundredItems = List<String>.generate(
+        100,
+        (i) => '<li>row ${i + 1}</li>',
+      ).join();
+      final fragment = html_parser.parseFragment(
+        '<div id="single" class="blockcode">\n'
+        '  <div id="code_1">\n'
+        '    <ol id="ol-single"><li>https://bbs.yamibo.com/api/mobile/index.php?module=viewthread</li></ol>\n'
+        '  </div>\n'
+        '  <em id="copy-js" onclick="copycode(\$(\'code_1\'));">复制代码</em>\n'
+        '</div>'
+        '<div id="multi" class="blockcode">'
+        '<div id="code_2"><ol id="ol-two"><li>a</li><li>b</li></ol></div>'
+        '<em id="copy-plain">复制代码</em>'
+        '</div>'
+        '<div id="twelve" class="blockcode"><ol id="ol-twelve">$multiItems</ol></div>'
+        '<div id="hundred" class="blockcode"><ol id="ol-hundred">$hundredItems</ol></div>'
+        '<div id="started" class="blockcode"><ol id="ol-started" start="10"><li>ten</li></ol></div>'
+        '<div id="reversed" class="blockcode"><ol id="ol-reversed" reversed start="10"><li>ten</li><li>nine</li></ol></div>'
+        '<div id="plain-div-wrap" class="blockcode"><div id="plain-inner-div">line 1\n  line 2</div></div>'
+        '<div id="bq-wrap" class="blockcode"><blockquote id="inner-bq">mobile code</blockquote></div>'
+        '<pre id="standalone-pre"><code id="nested-code">const x = 1;</code></pre>'
+        '<p>行内 <code id="inline-code">foo()</code> 正文</p>'
+        '<span id="inline-blockcode" class="blockcode">非块级忽略</span>',
+      );
+
+      final singleBlock = fragment.querySelector('#single')!;
+      final lightSingle = lightPolicy.customStylesFor(singleBlock)!;
+      final darkSingle = darkPolicy.customStylesFor(singleBlock)!;
+
+      expect(lightSingle['background-color'], isNot('#FFFFFF'));
+      expect(darkSingle['background-color'], isNot('#19222D'));
+      expect(lightSingle.containsKey('border'), isFalse);
+      expect(lightSingle.containsKey('border-left'), isFalse);
+      expect(darkSingle.containsKey('border'), isFalse);
+      expect(lightSingle['border-radius'], '10px');
+      expect(lightSingle['padding'], '10px 12px');
+      // First element in document trims top margin while keeping balanced bottom.
+      expect(lightSingle['margin'], '0.0px 0 11.0px');
+      expect(lightSingle['font-family'], 'monospace');
+      expect(lightSingle['font-size'], '0.85em');
+      expect(lightSingle['line-height'], '1.5');
+      expect(lightSingle['text-align'], 'start');
+      // Structured Discuz blockcode omits outer pre so source newlines between
+      // wrapper tags do not expand into blank lines.
+      expect(lightSingle.containsKey('white-space'), isFalse);
+
+      // Mid-post code blocks receive symmetric top and bottom margins so prose
+      // above the card never crowds its top edge.
+      final midBlock = lightPolicy.customStylesFor(
+        fragment.querySelector('#multi')!,
+      )!;
+      expect(midBlock['margin'], '11.0px 0 11.0px');
+
+      // Discuz inner wrapper div does not receive paragraph bottom spacing.
+      expect(lightPolicy.customStylesFor(fragment.querySelector('#code_1')!), {
+        'margin': '0',
+      });
+
+      // Single-line list drops the redundant "1." gutter; multi-line adapts width.
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#ol-single')!),
+        {'margin': '0', 'list-style-type': 'none', 'padding-inline-start': '0'},
+      );
+      expect(lightPolicy.customStylesFor(fragment.querySelector('#ol-two')!), {
+        'margin': '0',
+        'padding-inline-start': '2.0em',
+      });
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#ol-twelve')!),
+        {'margin': '0', 'padding-inline-start': '2.7em'},
+      );
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#ol-hundred')!),
+        {'margin': '0', 'padding-inline-start': '3.4em'},
+      );
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#ol-started')!),
+        {'margin': '0', 'padding-inline-start': '2.7em'},
+      );
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#ol-reversed')!),
+        {'margin': '0', 'padding-inline-start': '2.7em'},
+      );
+      // A nested div holding plain code text directly keeps pre whitespace.
+      expect(
+        lightPolicy.customStylesFor(
+          fragment.querySelector('#plain-inner-div')!,
+        ),
+        {'margin': '0', 'white-space': 'pre', 'overflow-wrap': 'anywhere'},
+      );
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#ol-single li')!),
+        {'margin': '0', 'white-space': 'pre', 'overflow-wrap': 'anywhere'},
+      );
+
+      // Dead Discuz copy controls are hidden in both onclick and fallback forms.
+      expect(lightPolicy.customStylesFor(fragment.querySelector('#copy-js')!), {
+        'display': 'none',
+      });
+      expect(
+        lightPolicy.customStylesFor(fragment.querySelector('#copy-plain')!),
+        {'display': 'none'},
+      );
+
+      // Blockquote inside .blockcode is never styled as a bordered quote card.
+      final innerBqStyles = lightPolicy.customStylesFor(
+        fragment.querySelector('#inner-bq')!,
+      )!;
+      expect(innerBqStyles, {
+        'margin': '0',
+        'white-space': 'pre',
+        'overflow-wrap': 'anywhere',
+      });
+      expect(innerBqStyles.containsKey('border-left'), isFalse);
+
+      // Standalone <pre> gets card chrome; nested <code> does not duplicate it.
+      final preStyles = lightPolicy.customStylesFor(
+        fragment.querySelector('#standalone-pre')!,
+      )!;
+      expect(preStyles['border-radius'], '10px');
+      expect(preStyles['padding'], '10px 12px');
+      expect(preStyles['margin'], '11.0px 0 11.0px');
+      expect(preStyles['white-space'], 'pre');
+      expect(preStyles.containsKey('border'), isFalse);
+
+      final nestedCodeStyles = lightPolicy.customStylesFor(
+        fragment.querySelector('#nested-code')!,
+      )!;
+      expect(nestedCodeStyles.containsKey('background-color'), isFalse);
+      expect(nestedCodeStyles.containsKey('padding'), isFalse);
+      expect(nestedCodeStyles.containsKey('font-size'), isFalse);
+
+      // Inline <code> uses a subtle pill surface without injecting inline padding.
+      final inlineCodeStyles = lightPolicy.customStylesFor(
+        fragment.querySelector('#inline-code')!,
+      )!;
+      expect(inlineCodeStyles['background-color'], isNot('#FFFFFF'));
+      expect(inlineCodeStyles['font-family'], 'monospace');
+      expect(inlineCodeStyles['font-size'], '0.88em');
+      expect(inlineCodeStyles.containsKey('padding'), isFalse);
+      expect(inlineCodeStyles.containsKey('border'), isFalse);
+
+      expect(
+        lightPolicy.customStylesFor(
+          fragment.querySelector('#inline-blockcode')!,
+        ),
+        isNull,
+      );
+
+      // Compact layout trims trailing bottom margin while preserving top gap.
+      final compactPolicy = ForumHtmlRenderStylePolicy(
+        renderTestOptions.copyWith(paragraphSpacing: 12),
+        theme: _theme,
+        contentLayout: ForumHtmlContentLayout.compact,
+      );
+      final compactFragment = html_parser.parseFragment(
+        '<p>前置说明</p><div id="tail-code" class="blockcode"><ol><li>x</li></ol></div>',
+      );
+      final compactStyles = compactPolicy.customStylesFor(
+        compactFragment.querySelector('#tail-code')!,
+      )!;
+      expect(compactStyles['margin'], '8.0px 0 0.0px 0');
+      expect(compactStyles['width'], 'auto');
+    },
+  );
+
+  testWidgets(
+    'renders Discuz blockcode variants cleanly and hides dead copycode label',
+    (tester) async {
+      const html =
+          '<div class="blockcode"><div id="code_abc"><ol>'
+          '<li>https://bbs.yamibo.com/api/mobile/index.php?module=viewthread&amp;tid=521519&amp;page=1&amp;version=1</li>'
+          '</ol></div><em onclick="copycode(\$(\'code_abc\'));">复制代码</em></div>'
+          '<div class="blockcode"><div id="code_def"><ol>'
+          '<li>first line</li><li>second line</li>'
+          '</ol></div><em onclick="copycode(\$(\'code_def\'));">复制代码</em></div>'
+          '<div class="blockcode"><blockquote>mobile variant line</blockquote></div>'
+          '<p>行内 <code>inline_token</code> 测试</p>';
+      final document = prepareRenderTestDocument(html);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ForumHtmlRenderer(
+                preparedDocument: document,
+                theme: forumHtmlTestTheme,
+                options: renderTestOptions,
+                labels: renderTestLabels,
+                buildAsync: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('module=viewthread', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('first line', findRichText: true), findsOneWidget);
+      expect(find.text('second line', findRichText: true), findsOneWidget);
+      expect(
+        find.text('mobile variant line', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('inline_token', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.textContaining('复制代码', findRichText: true), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'scrolls Discuz blockcode horizontally by default and wraps cleanly when horizontalCodeScroll is false',
+    (tester) async {
+      const longUrl =
+          'https://bbs.yamibo.com/api/mobile/index.php?module=viewthread&tid=504393&page=1&extra=long_unbroken_token_1234567890';
+      const html =
+          '<p>因为对于类似</p>'
+          '<div class="blockcode"><div id="code_scroll"><ol>'
+          '<li>$longUrl</li>'
+          '</ol></div><em onclick="copycode(\$(\'code_scroll\'));">复制代码</em></div>'
+          '<div class="blockcode"><pre>nested_pre_line_that_must_not_double_scroll</pre></div>'
+          '<pre>standalone_pre_line_that_respects_horizontal_code_scroll_flag</pre>';
+      final document = prepareRenderTestDocument(html);
+
+      Future<void> pumpWith({required bool horizontalCodeScroll}) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SelectionArea(
+                child: SizedBox(
+                  width: 220,
+                  child: SingleChildScrollView(
+                    child: ForumHtmlRenderer(
+                      preparedDocument: document,
+                      theme: forumHtmlTestTheme,
+                      options: renderTestOptions,
+                      labels: renderTestLabels,
+                      buildAsync: false,
+                      horizontalCodeScroll: horizontalCodeScroll,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await pumpWith(horizontalCodeScroll: true);
+      final horizontalScrollers = find.byWidgetPredicate(
+        (widget) =>
+            widget is SingleChildScrollView &&
+            widget.scrollDirection == Axis.horizontal,
+      );
+      // One scroller for the first .blockcode, one for .blockcode > pre (no
+      // nested double scroller), and one for standalone <pre>.
+      expect(horizontalScrollers, findsNWidgets(3));
+      final firstScrollable = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: horizontalScrollers.first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      expect(firstScrollable.position.maxScrollExtent, greaterThan(0));
+      final scrolledBlockHeight = tester
+          .getSize(horizontalScrollers.first)
+          .height;
+      expect(tester.takeException(), isNull);
+
+      await pumpWith(horizontalCodeScroll: false);
+      expect(horizontalScrollers, findsNothing);
+      final wrappedTextHeight = tester
+          .getSize(find.textContaining('module=viewthread', findRichText: true))
+          .height;
+      expect(wrappedTextHeight, greaterThan(scrolledBlockHeight));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'keeps multi-line horizontal code blocks start-aligned inside centered prose',
+    (tester) async {
+      const html =
+          '<div align="center">'
+          '<div class="blockcode"><div id="code_c"><ol>'
+          '<li>short</li>'
+          '<li>very_long_second_line_that_extends_far_beyond_narrow_viewport_width_1234567890</li>'
+          '</ol></div></div>'
+          '</div>';
+      final document = prepareRenderTestDocument(html);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 220,
+              child: ForumHtmlRenderer(
+                preparedDocument: document,
+                theme: forumHtmlTestTheme,
+                options: renderTestOptions,
+                labels: renderTestLabels,
+                textAlign: TextAlign.center,
+                buildAsync: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final shortLeft = tester
+          .getTopLeft(find.text('short', findRichText: true))
+          .dx;
+      final longLeft = tester
+          .getTopLeft(
+            find.textContaining('very_long_second_line', findRichText: true),
+          )
+          .dx;
+      expect(shortLeft, closeTo(longLeft, 0.5));
+      expect(shortLeft, lessThan(80));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'hides only trailing br elements inside Discuz code block list items',
+    () {
+      const codec = HtmlPackageForumHtmlFragmentCodec();
+      final policy = _policy(
+        const ForumHtmlRenderOptions(
+          fontScale: 1,
+          lineHeightScale: 1.5,
+          paragraphSpacing: 12,
+          preserveAuthorFontSize: false,
+          preserveAuthorFontFamily: false,
+        ),
+      );
+      final fragment = codec.parse(
+        '<div class="blockcode"><div id="code_x"><ol>'
+        '<li>first<br />\r\n'
+        '<li>a<br />b<br />\r\n'
+        '<li>last</ol></div></div>',
+      );
+
+      final breaks = fragment.querySelectorAll('br');
+      expect(breaks, hasLength(3));
+      expect(policy.customStylesFor(breaks[0]), {'display': 'none'});
+      expect(policy.customStylesFor(breaks[1]), isNull);
+      expect(policy.customStylesFor(breaks[2]), {'display': 'none'});
+    },
+  );
+
+  testWidgets(
+    'renders Discuz multi-line code list items without trailing blank lines and excludes markers from SelectionArea',
+    (tester) async {
+      const html =
+          '<div class="blockcode"><div id="code_E58"><ol>'
+          '<li>[hide]<br />\r\n'
+          '<li>    indented line<br />\r\n'
+          '<li>[/hide]</ol></div>'
+          '<em onclick="copycode(getID(\'code_E58\'));">复制代码</em></div>';
+      final document = prepareRenderTestDocument(html);
+      String? selectedPlainText;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SelectionArea(
+              onSelectionChanged: (content) =>
+                  selectedPlainText = content?.plainText,
+              child: ForumHtmlRenderer(
+                preparedDocument: document,
+                theme: forumHtmlTestTheme,
+                options: renderTestOptions,
+                labels: renderTestLabels,
+                buildAsync: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final richTexts = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((widget) => widget.text.toPlainText())
+          .toList();
+      expect(richTexts, contains('[hide]'));
+      expect(richTexts, contains('    indented line'));
+      expect(richTexts, contains('[/hide]'));
+      expect(richTexts, isNot(contains('[hide]\n')));
+      expect(richTexts, isNot(contains('[hide]\n\n')));
+
+      tester
+          .state<SelectableRegionState>(find.byType(SelectableRegion))
+          .selectAll(SelectionChangedCause.toolbar);
+      await tester.pumpAndSettle();
+
+      expect(selectedPlainText, '[hide]\n    indented line\n[/hide]');
+      expect(selectedPlainText, isNot(contains('1.')));
+      expect(selectedPlainText, isNot(contains('2.')));
+      expect(selectedPlainText, isNot(contains('3.')));
     },
   );
 }

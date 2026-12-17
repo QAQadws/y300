@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
 import 'package:html/dom.dart' as html_dom;
 import 'package:yamibo_forum_client/yamibo_forum_client_contracts.dart';
@@ -13,6 +14,7 @@ import 'forum_html_render_callbacks.dart';
 import 'forum_html_block_decorator.dart';
 import 'forum_html_paragraph_metrics.dart';
 import 'forum_html_inline_background_plan.dart';
+import 'theme/forum_html_code_block_surface.dart';
 import 'widgets/forum_html_inline_background.dart';
 import 'widgets/forum_html_block_image_frame.dart';
 import 'widgets/forum_html_image_paint_observer.dart';
@@ -36,6 +38,107 @@ Widget _clipMedia(Widget child) => ClipRRect(
   child: child,
 );
 
+class _CodeLinesSelectionContainer extends StatefulWidget {
+  const _CodeLinesSelectionContainer({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_CodeLinesSelectionContainer> createState() =>
+      _CodeLinesSelectionContainerState();
+}
+
+class _CodeLinesSelectionContainerState
+    extends State<_CodeLinesSelectionContainer> {
+  final _delegate = _CodeLinesSelectionDelegate();
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SelectionContainer(delegate: _delegate, child: widget.child);
+  }
+}
+
+final class _CodeLinesSelectionDelegate
+    extends StaticSelectionContainerDelegate {
+  @override
+  SelectedContent? getSelectedContent() {
+    final parts = <String>[];
+    for (final selectable in selectables) {
+      final content = selectable.getSelectedContent();
+      if (content != null && content.plainText.isNotEmpty) {
+        parts.add(content.plainText);
+      }
+    }
+    if (parts.isEmpty) {
+      return null;
+    }
+    return SelectedContent(plainText: parts.join('\n'));
+  }
+}
+
+/// Strips at most one trailing source line break from a Discuz code `<li>`
+/// span so `white-space: pre` does not turn HTML formatting newlines between
+/// `<li>` tags into extra blank lines.
+InlineSpan _trimSingleTrailingNewline(InlineSpan span) {
+  if (span is! TextSpan) {
+    return span;
+  }
+  final children = span.children;
+  if (children != null && children.isNotEmpty) {
+    final last = children.last;
+    final trimmedLast = _trimSingleTrailingNewline(last);
+    if (identical(trimmedLast, last)) {
+      return span;
+    }
+    return TextSpan(
+      text: span.text,
+      children: [...children.sublist(0, children.length - 1), trimmedLast],
+      style: span.style,
+      recognizer: span.recognizer,
+      mouseCursor: span.mouseCursor,
+      onEnter: span.onEnter,
+      onExit: span.onExit,
+      semanticsLabel: span.semanticsLabel,
+      semanticsIdentifier: span.semanticsIdentifier,
+      locale: span.locale,
+      spellOut: span.spellOut,
+    );
+  }
+  final text = span.text;
+  if (text == null) {
+    return span;
+  }
+  final String? trimmed;
+  if (text.endsWith('\r\n')) {
+    trimmed = text.substring(0, text.length - 2);
+  } else if (text.endsWith('\n')) {
+    trimmed = text.substring(0, text.length - 1);
+  } else {
+    trimmed = null;
+  }
+  if (trimmed == null) {
+    return span;
+  }
+  return TextSpan(
+    text: trimmed,
+    style: span.style,
+    recognizer: span.recognizer,
+    mouseCursor: span.mouseCursor,
+    onEnter: span.onEnter,
+    onExit: span.onExit,
+    semanticsLabel: span.semanticsLabel,
+    semanticsIdentifier: span.semanticsIdentifier,
+    locale: span.locale,
+    spellOut: span.spellOut,
+  );
+}
+
 /// A fresh factory is required for each HTML body: image numbering is local.
 class ForumHtmlImageWidgetFactory extends WidgetFactory {
   ForumHtmlImageWidgetFactory({
@@ -48,6 +151,7 @@ class ForumHtmlImageWidgetFactory extends WidgetFactory {
     this.onBodyBuilt,
     this.readableImageKeyPrefix,
     this.hasTrailingContentFor,
+    this.horizontalCodeScrollFor,
     this.decorateBlock,
     this.blockDecorationEnabled,
   });
@@ -61,6 +165,7 @@ class ForumHtmlImageWidgetFactory extends WidgetFactory {
   final void Function(ForumHtmlImageLayoutShift shift)? onImageLayoutShift;
   final String? readableImageKeyPrefix;
   final bool Function()? hasTrailingContentFor;
+  final bool Function()? horizontalCodeScrollFor;
   final Widget Function(Widget child)? decorateBlock;
   final bool Function()? blockDecorationEnabled;
   var _nextImageIndex = 0;
@@ -68,6 +173,37 @@ class ForumHtmlImageWidgetFactory extends WidgetFactory {
   @override
   void parse(BuildTree tree) {
     super.parse(tree);
+    if (horizontalCodeScrollFor?.call() != false &&
+        tree.element.localName?.toLowerCase() != 'pre' &&
+        ForumHtmlCodeBlockSurface.isCodeBlockElement(tree.element) &&
+        !ForumHtmlCodeBlockSurface.hasCodeBlockAncestor(tree.element)) {
+      // Runs at default priority (before BoxModel.sizing/padding/background) so
+      // horizontal scrolling clips inside the rounded card padding while short
+      // code blocks still span the full card width.
+      tree.register(
+        BuildOp.v2(
+          debugLabel: 'blockcode-scroll',
+          onRenderBlock: (codeTree, placeholder) => placeholder.wrapWith(
+            (_, child) => buildHorizontalScrollView(codeTree, child),
+          ),
+        ),
+      );
+    }
+    final tagName = tree.element.localName?.toLowerCase();
+    if ((tagName == 'ol' || tagName == 'ul') &&
+        ForumHtmlCodeBlockSurface.hasCodeBlockAncestor(tree.element)) {
+      // Join separate code `<li>` selectables with '\n' when copied so
+      // multi-line Discuz code blocks preserve line breaks without adding
+      // trailing '\n' blank lines to visual layout.
+      tree.register(
+        BuildOp.v2(
+          debugLabel: 'code-list-selection-lines',
+          onRenderBlock: (_, placeholder) => placeholder.wrapWith(
+            (_, child) => _CodeLinesSelectionContainer(child: child),
+          ),
+        ),
+      );
+    }
     final decorate = decorateBlock;
     if (decorate == null ||
         blockDecorationEnabled?.call() == false ||
@@ -87,13 +223,51 @@ class ForumHtmlImageWidgetFactory extends WidgetFactory {
   }
 
   @override
+  Widget? buildHorizontalScrollView(BuildTree tree, Widget child) {
+    final isCodeBlock = ForumHtmlCodeBlockSurface.isCodeBlockElement(
+      tree.element,
+    );
+    if (isCodeBlock &&
+        (horizontalCodeScrollFor?.call() == false ||
+            ForumHtmlCodeBlockSurface.hasCodeBlockAncestor(tree.element))) {
+      return child;
+    }
+    return super.buildHorizontalScrollView(tree, child);
+  }
+
+  @override
+  Widget? buildListMarker(
+    BuildTree tree,
+    InheritedProperties resolved,
+    String listStyleType,
+    int index,
+  ) {
+    final marker = super.buildListMarker(tree, resolved, listStyleType, index);
+    if (marker == null) {
+      return null;
+    }
+    // Match browser CSS ::marker semantics so list numbers/bullets (especially
+    // Discuz `.blockcode > ol` line numbers) are never highlighted or copied.
+    return SelectionContainer.disabled(child: marker);
+  }
+
+  @override
   Widget? buildText(
     BuildTree tree,
     InheritedProperties resolved,
     InlineSpan text,
   ) {
-    final background = ForumHtmlInlineBackgroundPlan.prepare(text);
-    var child = super.buildText(tree, resolved, background?.text ?? text);
+    final normalizedText =
+        tree.element.localName?.toLowerCase() == 'li' &&
+            ForumHtmlCodeBlockSurface.hasCodeBlockAncestor(tree.element)
+        ? _trimSingleTrailingNewline(text)
+        : text;
+    final background = ForumHtmlInlineBackgroundPlan.prepare(normalizedText);
+    var child = super.buildText(
+      tree,
+      resolved,
+      background?.text ?? normalizedText,
+    );
     if (child != null && background != null) {
       child = ForumHtmlInlineBackground(plan: background, child: child);
     }

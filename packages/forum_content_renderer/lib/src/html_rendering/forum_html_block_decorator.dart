@@ -46,6 +46,7 @@ abstract final class ForumHtmlBlockDecorationPolicy {
       (_paragraphs.contains(element.localName) &&
           (element.classes.contains('locked') ||
               element.classes.contains('showhide') ||
+              element.classes.contains('blockcode') ||
               _boxStyle.hasMatch(element.attributes['style'] ?? '')));
 
   static bool hasAtomicAncestor(dom.Element element) {

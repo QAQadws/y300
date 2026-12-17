@@ -114,6 +114,48 @@ void main() {
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('decorates Discuz blockcode atomically as a single block', (
+    tester,
+  ) async {
+    const codeHtml =
+        '<div class="blockcode">'
+        '<div id="code_1"><ol><li>line 1</li><li>line 2</li></ol></div>'
+        '<em onclick="copycode(\$(\'code_1\'));">复制代码</em>'
+        '</div>'
+        '<p>正文段落</p>';
+    final codeDoc = prepareRenderTestDocument(codeHtml);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ForumHtmlRenderer(
+              preparedDocument: codeDoc,
+              theme: forumHtmlTestTheme,
+              options: renderTestOptions,
+              labels: renderTestLabels,
+              buildAsync: false,
+              blockDecorator: (_, child) => _Marker(child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(_Marker), findsNWidgets(2));
+    for (final element in find.byType(_Marker).evaluate()) {
+      expect(
+        find.descendant(
+          of: find.byWidget(element.widget),
+          matching: find.byType(_Marker),
+        ),
+        findsNothing,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _Marker extends StatelessWidget {

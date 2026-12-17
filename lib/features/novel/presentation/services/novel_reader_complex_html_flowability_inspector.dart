@@ -53,7 +53,8 @@ final class DefaultNovelReaderComplexHtmlFlowabilityInspector
   static const _scriptedSelector = 'script';
   static const _atomicSelector =
       'audio,canvas,details,embed,fieldset,iframe,object,pre,code,'
-      'sub,sup,video,div.locked,p.locked,blockquote.locked,section.locked';
+      'sub,sup,video,div.locked,p.locked,blockquote.locked,section.locked,'
+      'div.blockcode,p.blockcode,blockquote.blockcode,section.blockcode';
   static const _nonMonotonicProperties = <String>{
     'position',
     'float',
