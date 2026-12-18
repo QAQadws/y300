@@ -6700,24 +6700,6 @@ abstract class AppLocalizations {
   /// **'第 {page} / {total} 页'**
   String commonPageOf(int page, int total);
 
-  /// No description provided for @commonJumpToPage.
-  ///
-  /// In zh, this message translates to:
-  /// **'跳转页码'**
-  String get commonJumpToPage;
-
-  /// No description provided for @commonJumpToPageHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'请输入 1 - {total} 的页码'**
-  String commonJumpToPageHint(int total);
-
-  /// No description provided for @commonJumpToPageInvalid.
-  ///
-  /// In zh, this message translates to:
-  /// **'请输入 1 到 {total} 之间的整数'**
-  String commonJumpToPageInvalid(int total);
-
   /// No description provided for @commonImageLoading.
   ///
   /// In zh, this message translates to:

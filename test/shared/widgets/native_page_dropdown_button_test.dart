@@ -34,8 +34,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('test-page-list')), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_drop_down), findsOneWidget);
-    expect(find.text(' / 100'), findsOneWidget);
+    expect(find.text('第 75 页'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_drop_down), findsNothing);
+    expect(find.text(' / 100'), findsNothing);
+    expect(find.byKey(const Key('test-jump-page-action')), findsNothing);
     expect(
       tester.getCenter(find.byKey(const Key('test-page-menu'))).dx,
       closeTo(
@@ -53,85 +55,37 @@ void main() {
     expect(find.byKey(const Key('test-page-list')), findsNothing);
   });
 
-  testWidgets(
-    'single-page picker disables button and hides dropdown affordance',
-    (tester) async {
-      await tester.pumpWidget(
-        LocalizedTestApp(
-          home: Scaffold(
-            body: Center(
-              child: NativePageDropdownButton(
-                buttonKey: const Key('single-page-button'),
-                menuKeyPrefix: 'single',
-                currentPage: 1,
-                lastPage: 1,
-                hasMore: false,
-                enabled: true,
-                label: '第1页',
-                style: TextButton.styleFrom(),
-                onSelected: (_) {},
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final button = tester.widget<TextButton>(
-        find.descendant(
-          of: find.byKey(const Key('single-page-button')),
-          matching: find.byType(TextButton),
-        ),
-      );
-      expect(button.onPressed, isNull);
-      expect(find.byIcon(Icons.arrow_drop_down), findsNothing);
-      expect(find.text(' / 1'), findsNothing);
-    },
-  );
-
-  testWidgets('long page lists expose jump-to-page dialog with validation', (
-    tester,
-  ) async {
-    int? selectedPage;
+  testWidgets('single-page picker disables button', (tester) async {
     await tester.pumpWidget(
       LocalizedTestApp(
         home: Scaffold(
           body: Center(
             child: NativePageDropdownButton(
-              buttonKey: const Key('jump-page-button'),
-              menuKeyPrefix: 'jump',
+              buttonKey: const Key('single-page-button'),
+              menuKeyPrefix: 'single',
               currentPage: 1,
-              lastPage: 100,
-              hasMore: true,
+              lastPage: 1,
+              hasMore: false,
               enabled: true,
               label: '第1页',
               style: TextButton.styleFrom(),
-              onSelected: (page) => selectedPage = page,
+              onSelected: (_) {},
             ),
           ),
         ),
       ),
     );
 
-    await tester.tap(find.byKey(const Key('jump-page-button')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('jump-jump-page-action')));
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('jump-jump-page-dialog')), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const Key('jump-jump-page-input')),
-      '101',
+    final button = tester.widget<TextButton>(
+      find.descendant(
+        of: find.byKey(const Key('single-page-button')),
+        matching: find.byType(TextButton),
+      ),
     );
-    await tester.tap(find.byKey(const Key('jump-jump-page-confirm')));
-    await tester.pumpAndSettle();
-    expect(selectedPage, isNull);
-    expect(find.byKey(const Key('jump-jump-page-dialog')), findsOneWidget);
-
-    await tester.enterText(find.byKey(const Key('jump-jump-page-input')), '42');
-    await tester.tap(find.byKey(const Key('jump-jump-page-confirm')));
-    await tester.pumpAndSettle();
-    expect(selectedPage, 42);
-    expect(find.byKey(const Key('jump-jump-page-dialog')), findsNothing);
+    expect(button.onPressed, isNull);
+    expect(find.text('第1页'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_drop_down), findsNothing);
+    expect(find.text(' / 1'), findsNothing);
   });
 
   testWidgets('opens upward when anchored near the bottom of the screen', (

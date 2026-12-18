@@ -1621,23 +1621,6 @@
       }
     }
   },
-  "commonJumpToPage": "跳轉頁碼",
-  "commonJumpToPageHint": "請輸入 1 - {total} 的頁碼",
-  "@commonJumpToPageHint": {
-    "placeholders": {
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "commonJumpToPageInvalid": "請輸入 1 到 {total} 之間的整數",
-  "@commonJumpToPageInvalid": {
-    "placeholders": {
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "commonImageLoading": "圖片載入中",
   "commonNetworkError": "網路連線失敗",
   "commonTimeoutError": "請求逾時",

@@ -2592,23 +2592,6 @@
       }
     }
   },
-  "commonJumpToPage": "跳转页码",
-  "commonJumpToPageHint": "请输入 1 - {total} 的页码",
-  "@commonJumpToPageHint": {
-    "placeholders": {
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "commonJumpToPageInvalid": "请输入 1 到 {total} 之间的整数",
-  "@commonJumpToPageInvalid": {
-    "placeholders": {
-      "total": {
-        "type": "int"
-      }
-    }
-  },
   "commonImageLoading": "图片加载中",
   "commonNetworkError": "网络连接失败",
   "commonTimeoutError": "请求超时",

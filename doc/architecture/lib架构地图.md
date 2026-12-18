@@ -53,7 +53,7 @@ Riverpod provider 是主要的依赖组合和生命周期管理方式。
 
 - `widgets`：不属于单一 feature 的轻量可复用 UI。
   - 论坛原生 surface、头像、徽章/指标、下拉刷新、弹出菜单与操作面板、内联搜索栏。
-  - 分页与滚动：`NativePaginationBar`（加载时三个控件原位禁用并居中显示进度）、`NativePageDropdownButton`（长列表提供跳页对话框）、`FeedPaginationScrollController`、回到顶部。
+  - 分页与滚动：`NativePaginationBar`（加载时三个控件原位禁用并居中显示进度）、`NativePageDropdownButton`（按需构建页码列表）、`FeedPaginationScrollController`、回到顶部。
   - 加载与反馈：延迟加载状态、`NetworkContentReveal`（慢速首次加载后淡入）、图片首帧过渡、瞬时反馈与链接复制反馈。
   - `ForumInlineSelectionScope` 局部就地文本选择作用域；`shelf/` 书架封面、网格几何与配色。
   - `navigation/`：玻璃底栏及 `NavigationDockInsets`。底栏接收导航项和选中回调，入口配置及未读提示由主壳组装。主壳把 `Scaffold` 测得的覆盖高度交给页面：默认 `ListView` 通过 `MediaQuery` 避让，显式设置内边距的列表、网格及自定义 sliver 在滚动末尾消费该高度；独立页面、键盘可见时及书架多选时沿用各自的自然布局。界面风格用独立偏好键 `app.appearance.ui_style.v1` 保存，启动时与外观偏好并行读取，未设置或值未知时默认经典。经典模式使用贴底 `NavigationBar` 并让正文避开底栏；Premium 与 Standard 共用胶囊布局与交互，只切换玻璃渲染质量。
